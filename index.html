@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content Digger</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#15122a">
+<meta name="apple-mobile-web-app-title" content="Digger">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 中古レコード屋の箱を指でめくる、気軽でわくわくする道具
+   IDEA: レコードクレート。作品はジャケットのように並び、めくるほど次の一枚が出てくる
+   PICTURE: 作品ごとに生成するジャケット風カバーが並ぶおすすめ列そのもの
+   COLOUR and TYPE: 深い藍の夜/生成りの昼、アクセントはコーラル。Dela Gothic One + Zen Kaku Gothic New
+   LAYOUT: 上部に絞り込み、中央にカード列、下に固定タブ。スマホ縦持ち前提 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f1ea,#15122a);--panel:light-dark(#ffffff,#211d3d);--ink:light-dark(#1a1630,#f1eefc);
+--mute:light-dark(#6b6681,#a49fc2);--line:light-dark(#e2ddd2,#332e57);--acc:#ff5a3c;--accInk:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px max(4vw,16px) 6px;max-width:760px;margin:auto}
+.logo{font-family:"Dela Gothic One",sans-serif;font-size:26px;line-height:1.05;margin:0;letter-spacing:.01em}
+.logo span{color:var(--acc)}
+.count{font-size:13px;color:var(--mute);white-space:nowrap}
+main{max-width:760px;margin:auto;padding:0 max(4vw,16px)}
+.view{display:none}.view.on{display:block}
+h2{font-size:20px;margin:18px 0 8px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.row{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);font-size:14px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.mood{min-height:34px;font-size:13px}
+.chip.mood.on{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.bar{display:flex;gap:8px;align-items:center;margin:6px 0 12px}
+.dig{flex:1;min-height:48px;border:0;border-radius:14px;background:var(--acc);color:var(--accInk);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.dig svg{width:20px;height:20px}
+.dig.spin svg{animation:sp .5s ease}
+@keyframes sp{to{transform:rotate(360deg)}}
+.list{display:grid;gap:12px;margin-bottom:20px}
+.card{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;animation:in .35s ease both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.cover{aspect-ratio:1;border-radius:10px;position:relative;overflow:hidden;background:linear-gradient(140deg,hsl(var(--h1) 70% 58%),hsl(var(--h2) 65% 30%));box-shadow:inset 0 0 0 1px #0002,0 4px 10px #0002}
+.cover::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 80% 85%,#fff3 0 18%,transparent 19%),linear-gradient(transparent 60%,#0004)}
+.cover b{position:absolute;left:8px;top:4px;font-family:"Dela Gothic One",sans-serif;font-size:34px;color:#fff;text-shadow:0 2px 6px #0004;line-height:1.1}
+.cover svg{position:absolute;right:7px;bottom:7px;width:22px;height:22px;color:#fff;z-index:1}
+.meta{display:flex;flex-direction:column;gap:2px}
+.top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pill{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--cc);color:#fff}
+.match{font-size:12px;color:var(--mute)}
+.meta h3{margin:0;font-size:17px;line-height:1.3}
+.by{margin:0;font-size:13px;color:var(--mute)}
+.why{margin:4px 0 0;font-size:13px;line-height:1.45}
+.why em{font-style:normal;font-weight:700;color:var(--acc)}
+.tags{font-size:12px;color:var(--mute);margin-top:2px}
+.acts{grid-column:1/-1;display:flex;gap:8px;border-top:1px dashed var(--line);padding-top:8px}
+.act{flex:1;min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:500;text-decoration:none;color:inherit}
+.act svg{width:17px;height:17px}
+.act.faved{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.gtag{font-size:12px;font-weight:700;padding:0 7px;border-radius:999px;border:1.5px solid var(--line)}
+.depth{font-size:12px;font-weight:700;padding:0 7px;border-radius:999px}
+.depth.d2{background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.depth.d3{background:var(--ink);color:var(--bg)}
+.seg{display:flex;background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:3px;gap:3px;margin-top:4px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:11px;background:none;font-weight:700;font-size:14px;color:var(--mute)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.seghint{font-size:13px;color:var(--mute);margin:6px 2px 2px}
+.cbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;min-height:32px;margin:2px 0;padding:0 10px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font-size:13px;font-weight:500;max-width:100%}
+.cbtn svg{width:14px;height:14px;flex:none}
+.cbtn.on{border-color:var(--acc);color:var(--acc)}
+.sc{font-weight:700}
+.crlist{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.cr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px dashed var(--line)}
+.cr:first-of-type{border-top:0}.cr b{flex:1;font-size:15px}.cr .cbtn{margin:0}
+.favhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.favhead .ghost{display:inline-flex;align-items:center;gap:6px;font-weight:700}.favhead svg{width:18px;height:18px}
+.fsec{margin:14px 0 18px}
+.fh{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:18px;color:var(--cc)}
+.fh svg{width:20px;height:20px}.fh span{font-size:13px;color:var(--mute);font-weight:500}
+.crchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}.crchips .sub{margin:0;font-size:13px}
+.crchip{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 6px 0 12px;border-radius:999px;border:1.5px solid var(--acc);background:transparent;color:var(--acc);font-size:13px;font-weight:700}
+.crchip svg{width:14px;height:14px}
+.fi{display:grid;grid-template-columns:56px minmax(0,1fr) 44px;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;margin-bottom:8px}
+.cover.sm b{font-size:22px;left:6px;top:2px}.cover.sm svg{width:14px;height:14px;right:4px;bottom:4px}
+.fm{display:flex;flex-direction:column}.fm b{font-size:15px;line-height:1.3}.fm>span{font-size:12px;color:var(--mute)}
+.stars{display:flex;align-items:center}
+.stars button{width:32px;height:34px;border:0;background:none;font-size:20px;color:var(--line);padding:0}
+.stars button.on{color:#f5a623}.stars em{font-style:normal;font-size:12px;color:var(--mute);margin-left:4px;white-space:nowrap}
+.rm{width:44px;height:44px;border:0;background:none;color:var(--mute);display:flex;align-items:center;justify-content:center}.rm svg{width:18px;height:18px}
+.ov{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.ov[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:up .22s ease;max-height:90vh;overflow:auto}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sht{margin:2px 0 4px;font-size:20px;line-height:1.3}
+.bigstars{display:flex;gap:6px;margin:10px 0 4px}
+.bigstars button{flex:1;min-height:64px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--line)}
+.bigstars button span{font-size:28px;line-height:1}.bigstars small{font-size:12px;color:var(--mute);font-weight:700}
+.bigstars button.on{color:#f5a623;border-color:#f5a623}
+.ratelabels{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.exp{min-height:220px;padding:12px;font-size:14px;line-height:1.6;resize:vertical}
+.toast{z-index:30}
+.hr{display:flex;align-items:center;gap:6px}
+.gear{width:44px;height:44px;border:0;background:none;color:var(--mute);display:flex;align-items:center;justify-content:center}.gear svg{width:22px;height:22px}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.cover svg{z-index:3}.cover::after{z-index:2}
+.cname{font-size:13px;color:var(--mute)}
+.loading{display:flex;align-items:center;gap:10px;justify-content:center;padding:28px 12px;color:var(--mute);font-size:14px}
+.spin{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--acc);animation:sp .8s linear infinite;flex:none}
+.notice{background:color-mix(in srgb,var(--acc) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--acc) 40%,var(--line));border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 10px}
+.link{border:0;background:none;color:var(--acc);font-weight:700;text-decoration:underline;padding:0 2px;min-height:auto;font-size:14px}
+.kl{display:grid;gap:6px;font-size:14px;font-weight:700;margin-top:12px}
+.kl .ok{color:#2e9c6a;font-weight:500;margin-left:6px}.kl .ng{color:var(--mute);font-weight:500;margin-left:6px}
+.klink{display:inline-block;font-size:13px;color:var(--acc);margin-top:4px}
+.note a{color:inherit}
+.empty{text-align:center;padding:28px 12px;color:var(--mute);background:var(--panel);border:1px dashed var(--line);border-radius:16px}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 20px}
+.pick{min-height:40px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);font-size:14px;display:flex;align-items:center;gap:6px}
+.pick i{width:8px;height:8px;border-radius:50%;background:var(--cc);flex:none}
+.pick.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--panel))}
+.field{width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);padding:0 14px;font-size:16px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:10px 0 20px}
+summary{font-weight:700;cursor:pointer;min-height:28px}
+.form{display:grid;gap:10px;margin-top:10px}
+.tagpick{display:flex;flex-wrap:wrap;gap:6px}
+.ghost{min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:transparent;padding:0 14px;font-size:14px}
+.danger{color:#d23b2a;border-color:#d23b2a55}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}
+nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:200px;min-height:56px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:700;color:var(--mute)}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.note{font-size:13px;color:var(--mute);margin:0 0 24px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:600px){.card{grid-template-columns:110px minmax(0,1fr) auto}.acts{grid-column:auto;flex-direction:column;border:0;padding:0;width:120px}}
+</style>
+</head>
+<body>
+<header>
+  <h1 class="logo">Content<span>Digger</span></h1>
+  <div class="hr"><div class="count" id="count"></div><button class="gear" data-act="settings" aria-label="データ接続の設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+</header>
+<main>
+  <section class="view on" id="v-dig">
+    <div class="row" id="catRow"></div>
+    <div id="musicRows" style="display:none"><div class="row" id="rgRow"></div><div class="row" id="geRow"></div></div>
+    <div class="row" id="moodRow"></div>
+    <div id="depthBox"></div>
+    <div class="bar"><button class="dig" id="digBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>もっとディグる</button></div>
+    <div id="digNote"></div>
+    <div id="digOut"></div>
+  </section>
+  <section class="view" id="v-find">
+    <h2>作品・作り手をさがす</h2>
+    <input class="field" id="q" type="search" placeholder="タイトル・アーティスト・監督・作家" autocomplete="off" enterkeyhint="search">
+    <div class="row" id="findCat"></div>
+    <div id="findOut"></div>
+  </section>
+  <section class="view" id="v-fav">
+    <div class="favhead"><h2>お気に入り</h2><button class="ghost" data-act="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>書き出し</button></div>
+    <p class="sub">点数が高い作品と、お気に入りの作り手ほど、おすすめに強く効きます。</p>
+    <div class="row" id="favCat"></div>
+    <div id="favOut"></div>
+    <div class="btns">
+      <button class="ghost" id="resetNope"></button>
+      <button class="ghost danger" id="resetAll">すべてリセット</button>
+    </div>
+    <p class="note">作品データ：アニメ <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>／映画・ドラマ <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>（This product uses the TMDB API but is not endorsed or certified by TMDB.）／音楽 <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a>／小説 <a href="https://books.google.com" target="_blank" rel="noopener">Google Books</a>。お気に入りと設定はこの端末のブラウザにだけ保存されます。</p>
+  </section>
+</main>
+<nav>
+  <button class="on" data-tab="dig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M7 9V5h3v4M11 9V4h3v5M15 9V6h3v3"/></svg>ディグる</button>
+  <button data-tab="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>さがす</button>
+  <button data-tab="fav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>お気に入り</button>
+</nav>
+<div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+{
+/* ===== 定数 ===== */
+const CATS={
+ music:{n:'音楽',c:'#e2457a',i:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>'},
+ anime:{n:'アニメ',c:'#1f9cc4',i:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'},
+ movie:{n:'映画',c:'#d99a00',i:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="m3 7 3-4 4 4M11 3l4 4"/>'},
+ drama:{n:'ドラマ',c:'#2e9c6a',i:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/>'},
+ novel:{n:'小説',c:'#7a5ae0',i:'<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>'}
+};
+const KS=Object.keys(CATS);
+const CL={music:'アーティスト',anime:'作者・制作',movie:'監督',drama:'制作・脚本',novel:'作家'};
+const MOODS='切ない 熱い 爽やか ダーク 癒し 青春 恋愛 SF ファンタジー ミステリー 日常 感動 笑える 考えさせる 疾走感 静か 都会的 和 家族 成長 サスペンス アクション 音楽 夏 夜 不思議 哲学的 ノスタルジー 前向き'.split(' ');
+const RATE=['','いまいち','まあまあ好き','好き','かなり好き','人生ベスト級'];
+const RW=[0,0.25,0.6,1,1.6,2.4];
+const DEPTH=[['王道','有名どころ中心'],['ほどほど','王道と隠れた名作を半々'],['ディープ','知る人ぞ知る作品を優先']];
+const DEPF=[[1.35,1,0.6],[0.9,1,1.15],[0.4,0.95,1.45]];
+const PL=['','','通好み','ディープ'];
+const GENRES=['ロック','ポップ','ヒップホップ','R&B','エレクトロ','インディー','ジャズ','シティポップ','アニソン','ボカロ','フォーク','メタル','パンク','クラシック','アンビエント','ポストロック','シューゲイザー','サントラ','ファンク'];
+const LF_GENRE={'ロック':'rock','ポップ':'pop','ヒップホップ':'hip-hop','R&B':'rnb','エレクトロ':'electronic','インディー':'indie','ジャズ':'jazz','シティポップ':'city pop','アニソン':'anime','ボカロ':'vocaloid','フォーク':'folk','メタル':'metal','パンク':'punk','クラシック':'classical','アンビエント':'ambient','ポストロック':'post-rock','シューゲイザー':'shoegaze','サントラ':'soundtrack','ファンク':'funk'};
+const LF_TAG2GENRE=[['shoegaze','シューゲイザー'],['post-rock','ポストロック'],['city pop','シティポップ'],['vocaloid','ボカロ'],['anisong','アニソン'],['anime','アニソン'],['hip-hop','ヒップホップ'],['hip hop','ヒップホップ'],['rap','ヒップホップ'],['rnb','R&B'],['r&b','R&B'],['soul','R&B'],['funk','ファンク'],['jazz','ジャズ'],['classical','クラシック'],['ambient','アンビエント'],['soundtrack','サントラ'],['metal','メタル'],['punk','パンク'],['folk','フォーク'],['singer-songwriter','フォーク'],['electronic','エレクトロ'],['electronica','エレクトロ'],['techno','エレクトロ'],['house','エレクトロ'],['idm','エレクトロ'],['trip-hop','エレクトロ'],['indie','インディー'],['rock','ロック'],['grunge','ロック'],['pop','ポップ']];
+const LF_MOOD={sad:'切ない',melancholic:'切ない',melancholy:'切ない',emotional:'感動 切ない',beautiful:'感動',chill:'癒し',chillout:'癒し',relaxing:'癒し 静か',mellow:'静か',calm:'静か',energetic:'熱い 疾走感',upbeat:'疾走感 前向き',happy:'前向き','feel good':'前向き 爽やか',dark:'ダーク',love:'恋愛',romantic:'恋愛',summer:'夏 爽やか',night:'夜','late night':'夜',dreamy:'不思議',psychedelic:'不思議',atmospheric:'静か 不思議',nostalgic:'ノスタルジー',nostalgia:'ノスタルジー','80s':'ノスタルジー','70s':'ノスタルジー','city pop':'都会的 夜',urban:'都会的',epic:'熱い 感動',aggressive:'熱い ダーク',ambient:'静か',experimental:'哲学的 不思議','lo-fi':'日常 癒し',fun:'笑える',soundtrack:'感動',fantasy:'ファンタジー',space:'SF'};
+const LF_MOODTAG={'切ない':'sad','熱い':'energetic','爽やか':'feel good','ダーク':'dark','癒し':'chill','恋愛':'love','感動':'beautiful','笑える':'fun','疾走感':'upbeat','静か':'mellow','都会的':'city pop','夏':'summer','夜':'night','不思議':'psychedelic','哲学的':'experimental','ノスタルジー':'nostalgic','前向き':'happy','日常':'lo-fi','ファンタジー':'fantasy','SF':'space'};
+const JP_TAGS=['japanese','j-pop','jpop','j-rock','jrock','city pop','anime','vocaloid','visual kei','japan','anisong','j-rap','japanese rock','shibuya-kei'];
+const AL_MAP=[['g','Action','アクション 熱い 疾走感'],['g','Adventure','アクション 成長'],['g','Comedy','笑える 前向き'],['g','Drama','感動'],['g','Fantasy','ファンタジー'],['g','Horror','ダーク'],['g','Mahou Shoujo','ファンタジー'],['g','Mecha','SF 熱い'],['g','Music','音楽'],['g','Mystery','ミステリー'],['g','Psychological','考えさせる ダーク'],['g','Romance','恋愛'],['g','Sci-Fi','SF'],['g','Slice of Life','日常 癒し 夏'],['g','Sports','熱い 青春 爽やか 疾走感 前向き'],['g','Supernatural','不思議'],['g','Thriller','サスペンス'],
+ ['t','Iyashikei','癒し 静か'],['t','Tragedy','切ない'],['t','Coming of Age','成長 青春'],['t','School','青春'],['t','Philosophy','哲学的'],['t','Cyberpunk','SF 都会的 ダーク'],['t','Urban','都会的 夜'],['t','Urban Fantasy','都会的 不思議'],['t','Family Life','家族'],['t','Time Manipulation','SF 不思議'],['t','Band','音楽'],['t','Idol','音楽'],['t','Gore','ダーク'],['t','Survival','サスペンス'],['t','Death Game','サスペンス ダーク'],['t','Detective','ミステリー'],['t','Love Triangle','恋愛'],['t','Rural','癒し 静か'],['t','Nihilism','哲学的 ダーク'],['t','Episodic','日常'],['t','Travel','成長 癒し'],['t','Historical','ノスタルジー'],['t','Samurai','和 アクション'],['t','Japanese Mythology','和 不思議'],['t','Youkai','和 不思議'],['t','Super Power','アクション'],['t','Space','SF'],['t','Post-Apocalyptic','SF ダーク'],['t','Primarily Teen Cast','青春']];
+const TM_G={28:'アクション 熱い',12:'アクション 成長',35:'笑える',80:'サスペンス ダーク',99:'考えさせる',18:'感動',10751:'家族',14:'ファンタジー',36:'考えさせる ノスタルジー',27:'ダーク',10402:'音楽',9648:'ミステリー',10749:'恋愛',878:'SF',53:'サスペンス',10752:'ダーク 考えさせる',37:'アクション',10759:'アクション 熱い',10762:'家族',10765:'SF ファンタジー',10766:'恋愛',10768:'考えさせる'};
+const MOOD_TM={'切ない':[18,10749,10766],'熱い':[28,12,10759],'爽やか':[35,10751,10762],'ダーク':[80,27,53,10752],'癒し':[10751,35,10762],'青春':[18,10749,35],'恋愛':[10749,10766],'SF':[878,10765],'ファンタジー':[14,10765],'ミステリー':[9648],'日常':[35,18],'感動':[18],'笑える':[35],'考えさせる':[99,36,10768,18],'疾走感':[28,53,10759],'静か':[18,99],'都会的':[80,53],'家族':[10751,10762],'成長':[18,12],'サスペンス':[53,80,9648],'アクション':[28,10759],'音楽':[10402],'夏':[35,12],'夜':[80,53],'不思議':[14,878,10765,9648],'哲学的':[878,18,99],'ノスタルジー':[36,10751],'前向き':[35,10751]};
+const MOVIE_IDS=[28,12,35,80,99,18,10751,14,36,27,10402,9648,10749,878,53,10752,37];
+const TV_IDS=[10759,35,80,99,18,10751,10762,9648,10765,10766,10768,37];
+const TV_SKIP=[16,10763,10764,10767];
+const BK=[['science fiction','SF'],['sf','SF'],['fantasy','ファンタジー'],['ファンタジー','ファンタジー'],['mystery','ミステリー'],['detective','ミステリー'],['ミステリ','ミステリー'],['推理','ミステリー'],['thriller','サスペンス'],['suspense','サスペンス'],['horror','ダーク'],['ホラー','ダーク'],['romance','恋愛'],['恋愛','恋愛'],['humor','笑える'],['coming of age','成長 青春'],['青春','青春'],['historical','ノスタルジー'],['時代','和'],['family','家族'],['literary','考えさせる'],['philosophy','哲学的'],['music','音楽']];
+const JP=/[぀-ヿ㐀-鿿]/;
+
+/* ===== 状態 ===== */
+let S={fav:[],cfav:[],nope:[],d:1,keys:{}};
+let lostOld=false;
+try{const s=JSON.parse(localStorage.getItem('cd2')||'null');if(s&&Array.isArray(s.fav))S=Object.assign(S,s);else if(localStorage.getItem('cd1'))lostOld=true}catch(e){}
+S.fav=S.fav.filter(f=>f&&f.x&&f.x.id);S.cfav=(S.cfav||[]).filter(c=>c&&c.k&&c.cid);S.keys=S.keys||{};
+if(![0,1,2].includes(S.d))S.d=1;
+const save=()=>{try{localStorage.setItem('cd2',JSON.stringify(S))}catch(e){}};
+const ITEMS=new Map();
+const favOf=id=>S.fav.find(f=>f.x.id===id);
+const isCfav=(k,cid)=>S.cfav.some(c=>c.k===k&&c.cid===String(cid));
+let cat='all',mood='',seed=1,fCat='all',favCat='all',geF='',rgF='',rateId=null;
+let digTok=0,sTok=0,lastDig=null,lastSearch=null,dirty=true,onboard=null;
+
+/* ===== 小道具 ===== */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hash=s=>{let h=2166136261;for(const ch of String(s)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const rnd=s=>(hash(s)%1000)/1000;
+const $=id=>document.getElementById(id);
+const arr=v=>Array.isArray(v)?v:v?[v]:[];
+const uniq=a=>[...new Set(a.filter(Boolean))];
+const stars=s=>'★'.repeat(s)+'☆'.repeat(5-s);
+const sp=s=>s?s.split(' '):[];
+class NoKey extends Error{constructor(s){super('APIキー未設定');this.nokey=s}}
+function limiter(n){let a=0;const q=[];const next=()=>{if(a>=n||!q.length)return;a++;const[f,res,rej]=q.shift();f().then(res,rej).finally(()=>{a--;next()})};return f=>new Promise((res,rej)=>{q.push([f,res,rej]);next()})}
+const lfL=limiter(4),tmL=limiter(8),alL=limiter(2);
+const cache=new Map();
+function getJSON(url,opt){const key=url+'#'+(opt&&opt.body||'');if(cache.has(key))return cache.get(key);
+  const p=fetch(url,opt).then(async r=>{if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return r.json()});
+  cache.set(key,p);p.catch(()=>cache.delete(key));return p}
+async function settle(jobs){const r=await Promise.allSettled(jobs);const bad=r.filter(x=>x.status==='rejected');if(r.length&&bad.length===r.length)throw bad[0].reason;}
+
+/* ===== API ===== */
+const ALF=' fragment F on Media{id type title{romaji english native} startDate{year} genres tags{name rank} popularity siteUrl coverImage{large} studios(isMain:true){nodes{id name}} staff(perPage:4,sort:RELEVANCE){edges{role node{id name{full native}}}}}';
+async function al(q,frag=true){const r=await alL(()=>getJSON('https://graphql.anilist.co',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({query:q+(frag?ALF:'')})}));if(r.errors&&!r.data)throw new Error(r.errors[0].message);return r.data||{}}
+async function tm(path,params={}){const key=(S.keys.tmdb||'').trim();if(!key)throw new NoKey('tmdb');
+  const u=new URL('https://api.themoviedb.org/3'+path);u.searchParams.set('language','ja-JP');for(const k in params)u.searchParams.set(k,params[k]);
+  const opt={headers:{Accept:'application/json'}};if(key.length>40)opt.headers.Authorization='Bearer '+key;else u.searchParams.set('api_key',key);
+  return tmL(()=>getJSON(u.toString(),opt))}
+async function lf(method,params={}){const key=(S.keys.lastfm||'').trim();if(!key)throw new NoKey('lastfm');
+  const u=new URL('https://ws.audioscrobbler.com/2.0/');u.searchParams.set('method',method);u.searchParams.set('api_key',key);u.searchParams.set('format','json');for(const k in params)u.searchParams.set(k,params[k]);
+  const r=await lfL(()=>getJSON(u.toString()));if(r.error)throw new Error(r.message||'Last.fm error');return r}
+async function gb(q,{ja=true,n=20,start=0}={}){const u=new URL('https://www.googleapis.com/books/v1/volumes');
+  u.searchParams.set('q',q);u.searchParams.set('maxResults',n);u.searchParams.set('printType','books');u.searchParams.set('startIndex',start);if(ja)u.searchParams.set('langRestrict','ja');
+  const key=(S.keys.gbooks||'').trim();if(key)u.searchParams.set('key',key);
+  const r=await getJSON(u.toString());return arr(r.items).map(mkGB).filter(Boolean)}
+
+/* ===== 作品データへの変換 ===== */
+function mkAL(m){
+  if(!m||m.type&&m.type!=='ANIME')return null;
+  const oc=arr(m.staff&&m.staff.edges).find(e=>/^Original (Creator|Story)/.test(e.role||''));
+  const st=m.studios&&m.studios.nodes&&m.studios.nodes[0];
+  const tags=arr(m.tags).filter(t=>t.rank>=60).map(t=>t.name),gen=arr(m.genres);
+  const s=new Set();AL_MAP.forEach(([t,n,mm])=>{if((t==='g'?gen:tags).includes(n))sp(mm).forEach(v=>s.add(v))});
+  const pop=m.popularity||0;
+  return{id:'al:'+m.id,k:'anime',aid:m.id,t:m.title.native||m.title.english||m.title.romaji,t2:m.title.native?(m.title.english||m.title.romaji):'',
+    c:oc?(oc.node.name.native||oc.node.name.full):(st?st.name:''),cid:oc?'staff:'+oc.node.id:(st?'studio:'+st.id:''),cl:oc?'原作':(st?'スタジオ':''),
+    y:m.startDate&&m.startDate.year||'',g:[...s],f:[...gen.map(v=>'alg:'+v),...tags.map(v=>'alt:'+v)],p:pop>=100000?1:pop>=15000?2:3,img:m.coverImage&&m.coverImage.large||''};
+}
+function mkTM(r,type){
+  if(!r||!r.id)return null;
+  const k=type==='movie'?'movie':'drama',gids=r.genre_ids||arr(r.genres).map(g=>g.id);
+  if(k==='drama'&&gids.some(i=>TV_SKIP.includes(i)))return null;
+  const vc=r.vote_count||0;
+  return{id:`tm:${type}:${r.id}`,k,tid:r.id,tt:type,t:r.title||r.name||r.original_title||r.original_name,t2:(r.original_title||r.original_name)!==(r.title||r.name)?(r.original_title||r.original_name):'',
+    y:(r.release_date||r.first_air_date||'').slice(0,4),g:uniq(gids.flatMap(i=>sp(TM_G[i]))),f:gids.map(i=>'tg:'+i),
+    p:type==='movie'?(vc>=3000?1:vc>=300?2:3):(vc>=800?1:vc>=100?2:3),img:r.poster_path?'https://image.tmdb.org/t/p/w185'+r.poster_path:'',lang:r.original_language||'',c:'',cid:''};
+}
+function mkLF(t,ex={}){
+  if(!t||!t.name)return null;
+  const artist=typeof t.artist==='string'?t.artist:(t.artist&&(t.artist.name||t.artist['#text']))||'';
+  if(!artist)return null;
+  const pc=+t.playcount||0,ls=+t.listeners||0;
+  const p=pc?(pc>=3e6?1:pc>=2e5?2:3):ls?(ls>=5e5?1:ls>=5e4?2:3):(ex.p||2);
+  return{id:'lf:'+(artist+'|'+t.name).toLowerCase(),k:'music',t:t.name,c:artist,cid:artist,y:'',g:[],f:[],ge:ex.ge||'',rg:JP.test(artist)?'邦':'',p,pk:!!(pc||ls)};
+}
+function mkGB(v){
+  const vi=v&&v.volumeInfo;if(!vi||!vi.title)return null;
+  const a=arr(vi.authors)[0]||'',cats=arr(vi.categories),low=cats.join(' ').toLowerCase();
+  const g=uniq(BK.filter(([w])=>low.includes(w)).flatMap(([,m])=>sp(m)));
+  const rc=vi.ratingsCount||0;
+  return{id:'gb:'+(vi.title+'|'+a).toLowerCase(),k:'novel',vid:v.id,t:vi.title+(vi.subtitle&&vi.subtitle.length<20?' '+vi.subtitle:''),c:a,cid:a,y:(vi.publishedDate||'').slice(0,4),g,f:cats.map(c=>'gc:'+c),p:rc?(rc>=100?1:rc>=10?2:3):2,img:((vi.imageLinks&&(vi.imageLinks.thumbnail||vi.imageLinks.smallThumbnail))||'').replace(/^http:/,'https:')};
+}
+function mergeX(a,b){['c','cid','cl','img','y','ge','rg','t2'].forEach(f=>{if(!a[f]&&b[f])a[f]=b[f]});a.g=uniq([...a.g,...b.g]);a.f=uniq([...(a.f||[]),...(b.f||[])]);if(!a.pk&&b.pk){a.p=b.p;a.pk=true}}
+
+/* ===== 情報の補完（作り手・ジャンル） ===== */
+const artistCache=new Map();
+function artistInfo(name){const k=name.toLowerCase();if(!artistCache.has(k)){const p=lf('artist.getinfo',{artist:name,autocorrect:1}).then(r=>{const a=r.artist||{};return{tags:arr(a.tags&&a.tags.tag).map(t=>String(t.name).toLowerCase()),ls:+(a.stats&&a.stats.listeners)||0}});artistCache.set(k,p);p.catch(()=>artistCache.delete(k))}return artistCache.get(k)}
+async function enrichMusic(x){
+  try{const{tags,ls}=await artistInfo(x.c);
+    x.f=uniq([...x.f,...tags.map(t=>'lf:'+t)]);
+    x.g=uniq([...x.g,...tags.flatMap(t=>sp(LF_MOOD[t]))]);
+    if(!x.ge){for(const t of tags){const m=LF_TAG2GENRE.find(([key])=>t===key||t.includes(key));if(m){x.ge=m[1];break}}}
+    x.rg=JP.test(x.c)||tags.some(t=>JP_TAGS.includes(t))?'邦':'洋';
+    if(!x.pk&&ls){x.p=ls>=1e6?1:ls>=1e5?2:3}
+  }catch(e){if(!x.rg)x.rg=JP.test(x.c)?'邦':'洋'}
+}
+async function enrichTM(x){
+  if(x.c)return;
+  try{const d=await tm(`/${x.tt}/${x.tid}`,{append_to_response:'credits'});
+    const crew=arr(d.credits&&d.credits.crew);let p=null;
+    if(x.tt==='movie')p=crew.find(c=>c.job==='Director');
+    else p=arr(d.created_by)[0]||crew.find(c=>['Director','Screenplay','Writer','Series Composition','Original Story'].includes(c.job));
+    if(p){x.c=p.name;x.cid=String(p.id)}else if(x.tt==='tv'&&d.networks&&d.networks[0]){x.c=d.networks[0].name}
+    if(!x.img&&d.poster_path)x.img='https://image.tmdb.org/t/p/w185'+d.poster_path;
+  }catch(e){}
+}
+function enrich(x){return x.k==='music'?enrichMusic(x):(x.k==='movie'||x.k==='drama')?enrichTM(x):Promise.resolve()}
+
+/* ===== 好みの集計 ===== */
+function profile(){
+  const favs=S.fav.map(f=>({x:f.x,w:RW[f.s]||1}));
+  const P={},G={},R={},ja={};let gn=0;
+  favs.forEach(f=>{[...f.x.g,...(f.x.f||[])].forEach(t=>P[t]=(P[t]||0)+f.w);
+    if(f.x.k==='music'&&f.x.ge){G[f.x.ge]=(G[f.x.ge]||0)+f.w;gn+=f.w;if(f.x.rg)R[f.x.rg]=(R[f.x.rg]||0)+f.w}});
+  ['movie','drama'].forEach(k=>{const l=favs.filter(f=>f.x.k===k);ja[k]=l.length?l.filter(f=>f.x.lang==='ja').length/l.length:0});
+  return{favs,P,G,R,gn,ja};
+}
+const topKeys=(P,pre,n)=>Object.keys(P).filter(k=>k.startsWith(pre)).sort((a,b)=>P[b]-P[a]).slice(0,n).map(k=>k.slice(pre.length));
+const topMoods=(P,n)=>MOODS.filter(m=>P[m]).sort((a,b)=>P[b]-P[a]).slice(0,n);
+function pick(favs,n){return favs.map(f=>({f,r:f.w*(seed>1?0.5+rnd(f.x.id+'|'+seed):1)})).sort((a,b)=>b.r-a.r).slice(0,n).map(o=>o.f)}
+const tagPage=()=>[1,2+(seed-1)%3,5+(seed-1)%8][S.d];
+
+/* ===== 候補の取得 ===== */
+async function srcMusic(ctx,favs,cfs,xm){
+  const out=[],jobs=[];const push=(x,w,why)=>{if(x)out.push({x,w,why})};
+  pick(favs,4).forEach(f=>jobs.push(lf('track.getsimilar',{artist:f.x.c,track:f.x.t,limit:60,autocorrect:1}).then(r=>arr(r.similartracks&&r.similartracks.track).forEach((t,i)=>push(mkLF(t),f.w*(0.4+0.6*(+t.match||0.3))*(1-i/150),{type:'fav',from:f.x})))));
+  cfs.slice(0,4).forEach(c=>{
+    jobs.push(lf('artist.gettoptracks',{artist:c.c,limit:15,autocorrect:1}).then(r=>arr(r.toptracks&&r.toptracks.track).forEach((t,i)=>push(mkLF(t),1.2*(1-i/30),{type:'creator',name:c.c}))));
+    jobs.push(lf('artist.getsimilar',{artist:c.c,limit:40,autocorrect:1}).then(async r=>{
+      const sims=arr(r.similarartists&&r.similarartists.artist);const st=Math.min([0,5,14][S.d]+((seed-1)*3)%12,Math.max(0,sims.length-3));
+      await Promise.allSettled(sims.slice(st,st+3).map(a=>lf('artist.gettoptracks',{artist:a.name,limit:6}).then(rr=>arr(rr.toptracks&&rr.toptracks.track).forEach((t,i)=>push(mkLF(t),0.9*(1-i/12),{type:'simart',name:c.c})))))}));
+  });
+  const tagJob=(tag,why,ex)=>jobs.push(lf('tag.gettoptracks',{tag,limit:50,page:tagPage()}).then(r=>arr(r.tracks&&r.tracks.track).forEach((t,i)=>{const x=mkLF(t,ex);if(x&&why.mood)x.g=uniq([...x.g,why.mood]);push(x,0.7*(1-i/80),why)})));
+  const tp=[1,2,3][S.d];
+  const tg=geF||topKeys(ctx.G,'',1)[0];
+  if(tg&&LF_GENRE[tg])tagJob(LF_GENRE[tg],{type:'genre',ge:tg},{ge:tg,p:tp});
+  const mm=mood||xm;if(mm&&LF_MOODTAG[mm])tagJob(LF_MOODTAG[mm],mood?{type:'mood',mood}:{type:'cross',mood:xm},{p:tp});
+  if(rgF==='邦')tagJob('japanese',{type:'genre'},{p:tp});
+  await settle(jobs);return out;
+}
+async function srcAnime(ctx,favs,cfs,xm){
+  const out=[],jobs=[];
+  const fv=pick(favs,5);
+  if(fv.length)jobs.push(al('query{'+fv.map((f,i)=>`r${i}:Media(id:${+f.x.aid}){recommendations(perPage:12,sort:RATING_DESC){nodes{rating mediaRecommendation{...F}}}}`).join(' ')+'}').then(d=>
+    fv.forEach((f,i)=>arr(d['r'+i]&&d['r'+i].recommendations&&d['r'+i].recommendations.nodes).forEach((n,j)=>{const x=mkAL(n.mediaRecommendation);if(x)out.push({x,w:f.w*(1-j/20),why:{type:'fav',from:f.x}})}))));
+  const cs=cfs.slice(0,5);
+  if(cs.length)jobs.push(al('query{'+cs.map((c,i)=>{const[t,id]=c.cid.split(':');return t==='staff'?`c${i}:Staff(id:${+id}){staffMedia(type:ANIME,sort:POPULARITY_DESC,perPage:15){nodes{...F}}}`:`c${i}:Studio(id:${+id}){media(isMain:true,sort:POPULARITY_DESC,perPage:15){nodes{...F}}}`}).join(' ')+'}').then(d=>
+    cs.forEach((c,i)=>{const o=d['c'+i]||{};arr((o.staffMedia||o.media||{}).nodes).forEach((m,j)=>{const x=mkAL(m);if(x)out.push({x,w:1.2*(1-j/25),why:{type:'creator',name:c.c}})})})));
+  const dv=['popularity_greater:80000','popularity_greater:10000,popularity_lesser:150000','popularity_greater:1500,popularity_lesser:25000'][S.d];
+  const page=1+(seed-1)%4,args=`type:ANIME,isAdult:false,sort:[SCORE_DESC],${dv}`,parts=[];
+  const gs=topKeys(ctx.P,'alg:',2);
+  gs.forEach((g,i)=>parts.push(`g${i}:Page(page:${page},perPage:20){media(${args},genre_in:${JSON.stringify([g])}){...F}}`));
+  const mm=mood||xm,me=mm&&AL_MAP.find(e=>sp(e[2]).includes(mm));
+  if(me)parts.push(`m:Page(page:${page},perPage:25){media(${args},${me[0]==='g'?'genre_in':'tag_in'}:${JSON.stringify([me[1]])}){...F}}`);
+  if(parts.length)jobs.push(al('query{'+parts.join(' ')+'}').then(d=>{
+    gs.forEach((g,i)=>arr(d['g'+i]&&d['g'+i].media).forEach((m,j)=>{const x=mkAL(m);if(x)out.push({x,w:0.55*(1-j/40),why:{type:'genre'}})}));
+    arr(d.m&&d.m.media).forEach((m,j)=>{const x=mkAL(m);if(x){x.g=uniq([...x.g,mm]);out.push({x,w:0.7*(1-j/40),why:mood?{type:'mood',mood}:{type:'cross',mood:xm}})}})}));
+  await settle(jobs);return out;
+}
+function srcTM(k){return async(ctx,favs,cfs,xm)=>{
+  const type=k==='movie'?'movie':'tv',out=[],jobs=[];
+  pick(favs,4).forEach(f=>jobs.push(tm(`/${type}/${f.x.tid}/recommendations`).then(r=>arr(r.results).forEach((m,j)=>{const x=mkTM(m,type);if(x)out.push({x,w:f.w*(1-j/30),why:{type:'fav',from:f.x}})}))));
+  cfs.slice(0,4).forEach(c=>jobs.push(tm(`/person/${c.cid}/${type}_credits`).then(r=>{
+    let list=arr(r.crew);if(type==='movie'){const d=list.filter(m=>m.job==='Director');if(d.length)list=d}
+    if(!list.length)list=arr(r.cast);
+    const seen=new Set();list.sort((a,b)=>(b.vote_count||0)-(a.vote_count||0)).forEach((m,j)=>{if(seen.has(m.id))return;seen.add(m.id);const x=mkTM(m,type);if(x){x.c=c.c;x.cid=c.cid;out.push({x,w:1.2*(1-j/40),why:{type:'creator',name:c.c}})}})})));
+  const votes=type==='movie'?[{'vote_count.gte':3000},{'vote_count.gte':300,'vote_count.lte':5000},{'vote_count.gte':40,'vote_count.lte':600}]:[{'vote_count.gte':800},{'vote_count.gte':80,'vote_count.lte':1500},{'vote_count.gte':15,'vote_count.lte':200}];
+  const base={sort_by:'popularity.desc',page:1+(seed-1)%3,'vote_average.gte':6.3,...votes[S.d]};
+  if(type==='tv')base.without_genres=TV_SKIP.join(',');
+  const ok=type==='movie'?MOVIE_IDS:TV_IDS;
+  const gids=topKeys(ctx.P,'tg:',3).map(Number).filter(i=>ok.includes(i)).slice(0,2);
+  const lang=ctx.ja[k]>=0.5?{with_original_language:'ja'}:{};
+  const disc=(ex,why,w)=>jobs.push(tm(`/discover/${type}`,{...base,...ex}).then(r=>arr(r.results).forEach((m,j)=>{const x=mkTM(m,type);if(x){if(why.mood)x.g=uniq([...x.g,why.mood]);out.push({x,w:w*(1-j/40),why})}})));
+  if(gids.length){disc({with_genres:gids.join('|')},{type:'genre'},0.5);if(lang.with_original_language)disc({with_genres:gids.join('|'),...lang},{type:'genre'},0.6)}
+  const mm=mood||xm,mwhy=mood?{type:'mood',mood}:{type:'cross',mood:xm};
+  if(mm==='和')disc({with_original_language:'ja'},mwhy,0.7);
+  else if(mm){const ids=(MOOD_TM[mm]||[]).filter(i=>ok.includes(i));if(ids.length)disc({with_genres:ids.join('|'),...lang},mwhy,0.7)}
+  if(!gids.length&&!mm&&!favs.length&&!cfs.length)disc({},{type:'genre'},0.4);
+  await settle(jobs);return out;
+}}
+async function srcNovel(ctx,favs,cfs,xm){
+  const out=[],jobs=[],st=((seed-1)%3)*20;
+  const q=(qq,why,w,o={})=>jobs.push(gb(qq,{start:st,...o}).then(list=>list.forEach((x,j)=>{if(why.mood)x.g=uniq([...x.g,why.mood]);out.push({x,w:w*(1-j/40),why})})));
+  const cset=new Set(cfs.map(c=>c.c));
+  const authors=uniq([...cfs.map(c=>c.c),...pick(favs,4).map(f=>f.x.c)]).slice(0,5);
+  authors.forEach(a=>{const fr=favs.find(f=>f.x.c===a);q(`inauthor:"${a}"`,cset.has(a)?{type:'creator',name:a}:{type:'fav',from:fr&&fr.x},cset.has(a)?1.2:0.8*(fr?fr.w:1),{ja:false})});
+  const cat=topKeys(ctx.P,'gc:',1)[0];
+  if(cat)q(`subject:"${cat}"`,{type:'genre'},0.5);
+  const mm=mood||xm;
+  if(mm)q(`${mm} 小説`,mood?{type:'mood',mood}:{type:'cross',mood:xm},0.7);
+  await settle(jobs);return out;
+}
+const SRC={music:srcMusic,anime:srcAnime,movie:srcTM('movie'),drama:srcTM('drama'),novel:srcNovel};
+
+/* ===== 並べ替え ===== */
+function rank(k,cands,ctx){
+  const fs=new Set(S.fav.map(f=>f.x.id)),ns=new Set(S.nope),M=new Map();
+  for(const c of cands){const x=c.x;if(!x||fs.has(x.id)||ns.has(x.id))continue;let e=M.get(x.id);
+    if(!e){e={x,src:0,whys:[]};M.set(x.id,e)}else mergeX(e.x,x);e.src+=c.w;e.whys.push(c.why)}
+  let L=[...M.values()];
+  const cset=new Set(S.cfav.filter(c=>c.k===k).map(c=>c.c));
+  L.forEach(e=>{const fl=[...e.x.g,...(e.x.f||[])];e.feat=fl.reduce((a,t)=>a+(ctx.P[t]||0),0)/Math.sqrt(fl.length+1)});
+  const mS=Math.max(1e-9,...L.map(e=>e.src)),mF=Math.max(1e-9,...L.map(e=>e.feat));
+  L.forEach(e=>{e.cb=cset.has(e.x.c)?1:0;e.gb=k==='music'&&ctx.gn?(ctx.G[e.x.ge]||0)/ctx.gn:0;
+    e.base=0.65*e.src/mS+0.35*e.feat/mF+0.5*e.cb+0.3*e.gb;
+    e.s=e.base*DEPF[S.d][(e.x.p||2)-1]*(1+(seed>1?0.45:0.06)*(rnd(e.x.id+'|'+seed)-.5))});
+  return L.sort((a,b)=>b.s-a.s);
+}
+function moodHit(x,m){if(x.g.includes(m))return true;
+  if(x.k==='movie'||x.k==='drama'){if(m==='和')return x.lang==='ja';return(MOOD_TM[m]||[]).some(i=>(x.f||[]).includes('tg:'+i))}
+  return false}
+function canMood(k,m){if(!m)return false;if(k==='music')return!!LF_MOODTAG[m];if(k==='anime')return AL_MAP.some(e=>sp(e[2]).includes(m));if(k==='novel')return true;return m==='和'||!!(MOOD_TM[m]||[]).length}
+function applyFilters(k,L){
+  if(mood)L=L.filter(e=>moodHit(e.x,mood)||e.whys.some(w=>w.mood===mood));
+  if(k==='music'&&geF)L=L.filter(e=>e.x.ge===geF);
+  if(k==='music'&&rgF)L=L.filter(e=>e.x.rg===rgF);
+  return L;
+}
+
+async function runDig(){
+  const tok=++digTok;dirty=false;
+  const ctx=profile();
+  if(!ctx.favs.length&&!S.cfav.length){lastDig=null;drawDigResults();return}
+  $('digOut').innerHTML=`<div class="loading"><span class="spin"></span>作品データベースをディグっています…</div>`;$('digNote').innerHTML='';
+  const ks=cat==='all'?KS:[cat];
+  const tms=topMoods(ctx.P,3);
+  const errs={};
+  const per=await Promise.all(ks.map(async k=>{
+    const favs=ctx.favs.filter(f=>f.x.k===k),cfs=S.cfav.filter(c=>c.k===k);
+    const ok=topMoods(ctx.P,8).filter(m=>canMood(k,m)).slice(0,3);
+    const xm=ok.length?ok[(seed-1)%ok.length]:'';
+    if(!favs.length&&!cfs.length&&!xm&&!mood&&!(k==='music'&&geF))return[];
+    try{
+      let L=rank(k,await SRC[k](ctx,favs,cfs,xm),ctx);
+      const pre=(k==='music'&&(mood||rgF||geF))?45:16;
+      await Promise.allSettled(L.slice(0,pre).map(e=>enrich(e.x)));
+      L=applyFilters(k,L);
+      const mx=Math.max(1e-9,...L.map(e=>e.s));L.forEach(e=>e.ns=e.s/mx);
+      return L.slice(0,cat==='all'?10:30);
+    }catch(e){errs[k]=e;return[]}
+  }));
+  if(tok!==digTok)return;
+  let all=per.flat().sort((a,b)=>(cat==='all'?b.ns-a.ns:b.s-a.s));
+  const out=[],nc={},nk={};
+  for(const e of all){const ck=e.x.k+'|'+(e.x.c||e.x.id);
+    if((nc[ck]||0)>=2||(cat==='all'&&(nk[e.x.k]||0)>=3))continue;
+    nc[ck]=(nc[ck]||0)+1;nk[e.x.k]=(nk[e.x.k]||0)+1;out.push(e);if(out.length>=12)break}
+  const mb=Math.max(1e-9,...out.map(e=>e.base));out.forEach(e=>e.m=Math.min(99,Math.round(55+45*e.base/mb)));
+  lastDig={list:out,errs,P:ctx.P};
+  drawDigResults();
+}
+
+/* ===== 表示 ===== */
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${CATS[k].i}</svg>`;
+const HEART='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
+const HEARTO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
+const XI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const GO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
+function link(x){const q=encodeURIComponent(x.t+' '+(x.c||''));return x.k==='music'?'https://www.youtube.com/results?search_query='+q:'https://www.google.com/search?q='+q}
+function cover(x,cls=''){const h=hash(x.t);return `<div class="cover${cls}" style="--h1:${h%360};--h2:${(h>>9)%360}"><b>${esc([...String(x.t)][0]||'?')}</b>${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${icon(x.k)}</div>`}
+function cbtn(x){if(!x.c)return '';if(!x.cid)return `<span class="cname">${esc(x.c)}</span>`;const on=isCfav(x.k,x.cid);
+  return `<button class="cbtn${on?' on':''}" data-act="cfav" data-k="${x.k}" data-c="${esc(x.c)}" data-cid="${esc(x.cid)}" aria-label="${esc(CL[x.k])}をお気に入り">${on?HEART:HEARTO}${esc(x.c)}</button>`}
+function whyText(e,P){
+  const W=e.whys,x=e.x,L=[];
+  const c=W.find(w=>w.type==='creator'),sa=W.find(w=>w.type==='simart');
+  const fv=W.filter(w=>w.type==='fav'&&w.from).sort((a,b)=>(favOf(b.from.id)?.s||0)-(favOf(a.from.id)?.s||0))[0];
+  if(c||e.cb)L.push(`お気に入りの${CL[x.k]}<em>${esc(c?c.name:x.c)}</em>の作品`);
+  else if(sa)L.push(`<em>${esc(sa.name)}</em>に似たアーティスト`);
+  else if(fv)L.push(`「${esc(fv.from.t)}」が好きなあなたへ`);
+  const gw=W.find(w=>w.type==='genre'&&w.ge);if(gw||e.gb>=0.25)L.push(`<em>${esc(gw?gw.ge:x.ge)}</em>をよく聴くあなたへ`);
+  const mw=W.find(w=>w.type==='mood');if(mw)L.push(`<em>#${esc(mw.mood)}</em> の気分から`);
+  const cw=W.find(w=>w.type==='cross');if(cw&&!L.length)L.push(`好きな雰囲気<em>${esc(cw.mood)}</em>から`);
+  if(!L.length)L.push('好みのジャンルから');
+  const sh=x.g.filter(t=>P[t]).sort((a,b)=>P[b]-P[a]).slice(0,3);if(sh.length)L.push(sh.map(t=>`<em>${esc(t)}</em>`).join(' × '));
+  return L.join('<br>');
+}
+function card(x,e,mode){
+  ITEMS.set(x.id,x);
+  const f=favOf(x.id);
+  const gi=x.ge?`<span class="gtag">${esc(x.ge)}${x.rg?'・'+(x.rg==='洋'?'洋楽':'邦楽'):''}</span>`:'';
+  const pb=x.p>1?`<span class="depth d${x.p}">${PL[x.p]}</span>`:'';
+  const role=x.cl||CL[x.k];
+  return `<article class="card">${cover(x)}
+  <div class="meta"><div class="top"><span class="pill" style="--cc:${CATS[x.k].c}">${CATS[x.k].n}</span>${gi}${pb}${e?`<span class="match">マッチ度 ${e.m}%</span>`:''}</div>
+  <h3>${esc(x.t)}</h3>${x.t2?`<p class="by">${esc(x.t2)}</p>`:''}<p class="by">${x.y?esc(x.y)+' · ':''}${x.c?esc(role):''}</p>${cbtn(x)}
+  ${e?`<p class="why">${whyText(e,lastDig?lastDig.P:{})}</p>`:(x.g.length?`<div class="tags">${x.g.slice(0,5).map(t=>'#'+esc(t)).join(' ')}</div>`:'')}</div>
+  <div class="acts"><button class="act${f?' faved':''}" data-act="fav" data-id="${esc(x.id)}">${f?HEART+'<span class="sc">★'+f.s+'</span>':HEARTO+'好き'}</button>
+  ${mode==='dig'?`<button class="act" data-act="nope" data-id="${esc(x.id)}">${XI}興味なし</button>`:''}
+  <a class="act" href="${link(x)}" target="_blank" rel="noopener">${GO}見てみる</a></div></article>`;
+}
+function chips(el,cur,attr){el.innerHTML=[['all','なんでも'],...KS.map(k=>[k,CATS[k].n])].map(([k,n])=>`<button class="chip${cur===k?' on':''}" data-${attr}="${k}">${n}</button>`).join('')}
+function errLine(k,e){return e&&e.nokey?`<div class="notice">${CATS[k].n}：APIキーが未設定です。<button class="link" data-act="settings">設定を開く</button></div>`
+  :`<div class="notice">${CATS[k].n}：データを取得できませんでした（${esc(e&&e.message||'通信エラー')}）。時間をおいて再試行してください。</div>`}
+
+function drawDigControls(){
+  chips($('catRow'),cat,'cat');
+  $('moodRow').innerHTML=MOODS.map(m=>`<button class="chip mood${mood===m?' on':''}" data-mood="${m}">#${m}</button>`).join('');
+  $('depthBox').innerHTML=`<div class="seg" role="group" aria-label="ディグ深度">${DEPTH.map((d,i)=>`<button class="${S.d===i?'on':''}" data-depth="${i}">${d[0]}</button>`).join('')}</div><div class="seghint">ディグ深度：${DEPTH[S.d][1]}</div>`;
+  const mu=cat==='music';$('musicRows').style.display=mu?'':'none';
+  if(mu){
+    $('rgRow').innerHTML=[['','邦楽・洋楽'],['邦','邦楽'],['洋','洋楽']].map(([v,n])=>`<button class="chip${rgF===v?' on':''}" data-rg="${v}">${n}</button>`).join('');
+    $('geRow').innerHTML=[`<button class="chip mood${!geF?' on':''}" data-ge="">全ジャンル</button>`,...GENRES.map(g=>`<button class="chip mood${geF===g?' on':''}" data-ge="${esc(g)}">${esc(g)}</button>`)].join('');
+  }
+}
+function drawDigResults(){
+  const out=$('digOut');
+  const keysMissing=['tmdb','lastfm'].filter(k=>!(S.keys[k]||'').trim());
+  if(!S.fav.length&&!S.cfav.length){
+    $('digBtn').parentElement.style.display='none';
+    $('digNote').innerHTML=(lostOld?`<div class="notice">データベース版への切り替えで、デモ版のお気に入りは引き継げませんでした。書き出したテキストを見ながら「さがす」で登録し直してください。</div>`:'')
+      +(keysMissing.length?`<div class="notice">映画・ドラマ・音楽を使うには無料のAPIキーの設定が必要です。<button class="link" data-act="settings">設定を開く</button>（アニメと小説はそのまま使えます）</div>`:'');
+    out.innerHTML=`<h2>まずは好きな作品を登録しよう</h2><p class="sub">「さがす」で作品やアーティスト・監督を探して点数をつけると、そこからディグが始まります。下の人気作からも選べます。</p><div class="list" id="obList"><div class="loading"><span class="spin"></span>人気作を読み込み中…</div></div>`;
+    loadOnboard();return;
+  }
+  $('digBtn').parentElement.style.display='';
+  if(!lastDig){if(dirty)runDig();return}
+  const fs=new Set(S.fav.map(f=>f.x.id)),ns=new Set(S.nope);
+  const list=lastDig.list.filter(e=>!fs.has(e.x.id)&&!ns.has(e.x.id));
+  $('digNote').innerHTML=Object.entries(lastDig.errs).map(([k,e])=>errLine(k,e)).join('');
+  out.innerHTML=list.length?`<div class="list">${list.map(e=>card(e.x,e,'dig')).join('')}</div>`
+    :`<div class="empty">この条件ではおすすめが見つかりませんでした。<br>ジャンル・気分タグ・ディグ深度を変えてみてください。</div>`;
+}
+async function loadOnboard(){
+  if(!onboard){
+    const jobs=[
+      al('query{p:Page(perPage:8){media(type:ANIME,sort:TRENDING_DESC,isAdult:false){...F}}}').then(d=>arr(d.p&&d.p.media).map(mkAL)),
+      tm('/trending/movie/week').then(r=>arr(r.results).slice(0,6).map(m=>mkTM(m,'movie'))),
+      tm('/trending/tv/week').then(r=>arr(r.results).slice(0,8).map(m=>mkTM(m,'tv'))),
+      lf('chart.gettoptracks',{limit:8}).then(r=>arr(r.tracks&&r.tracks.track).map(t=>mkLF(t))),
+      gb('subject:fiction 小説',{n:6}),
+    ];
+    onboard=Promise.allSettled(jobs).then(rs=>rs.flatMap(r=>r.status==='fulfilled'?r.value.filter(Boolean):[]));
+  }
+  const items=await onboard;const el=$('obList');if(!el)return;
+  el.innerHTML=items.length?items.map(x=>card(x,null,'find')).join(''):`<div class="empty">人気作を読み込めませんでした。「さがす」から探してください。</div>`;
+}
+
+/* ===== 検索 ===== */
+const SEARCH={
+  music:async q=>{const[t,a]=await Promise.allSettled([lf('track.search',{track:q,limit:15}),lf('artist.search',{artist:q,limit:5})]);
+    if(t.status==='rejected'&&a.status==='rejected')throw t.reason;
+    return{items:t.status==='fulfilled'?arr(t.value.results&&t.value.results.trackmatches&&t.value.results.trackmatches.track).map(x=>mkLF(x)).filter(Boolean):[],
+      creators:a.status==='fulfilled'?arr(a.value.results&&a.value.results.artistmatches&&a.value.results.artistmatches.artist).map(r=>({k:'music',c:r.name,cid:r.name,n:(+r.listeners||0).toLocaleString()+'リスナー'})):[]}},
+  anime:async q=>{const s=JSON.stringify(q);
+    const d=await al(`query{p:Page(perPage:15){media(search:${s},type:ANIME,isAdult:false,sort:SEARCH_MATCH){...F}} s:Page(perPage:4){staff(search:${s}){id name{full native}}} t:Page(perPage:3){studios(search:${s}){id name}}}`);
+    return{items:arr(d.p&&d.p.media).map(mkAL).filter(Boolean),creators:[...arr(d.s&&d.s.staff).map(p=>({k:'anime',c:p.name.native||p.name.full,cid:'staff:'+p.id,n:'作者・スタッフ'})),...arr(d.t&&d.t.studios).map(t=>({k:'anime',c:t.name,cid:'studio:'+t.id,n:'スタジオ'}))]}},
+  movie:async q=>{const[m,p]=await Promise.allSettled([tm('/search/movie',{query:q}),tm('/search/person',{query:q})]);
+    if(m.status==='rejected'&&p.status==='rejected')throw m.reason;
+    return{items:m.status==='fulfilled'?arr(m.value.results).map(r=>mkTM(r,'movie')).filter(Boolean):[],
+      creators:p.status==='fulfilled'?arr(p.value.results).filter(r=>['Directing','Writing','Creator'].includes(r.known_for_department)).slice(0,5).map(r=>({k:r.known_for_department==='Directing'?'movie':'drama',c:r.name,cid:String(r.id),n:r.known_for_department==='Directing'?'監督':'脚本'})):[]}},
+  drama:async q=>{const[t,p]=await Promise.allSettled([tm('/search/tv',{query:q}),fCat==='drama'?tm('/search/person',{query:q}):Promise.resolve({results:[]})]);
+    if(t.status==='rejected')throw t.reason;
+    return{items:arr(t.value.results).map(r=>mkTM(r,'tv')).filter(Boolean),
+      creators:p.status==='fulfilled'?arr(p.value.results).filter(r=>['Directing','Writing','Creator'].includes(r.known_for_department)).slice(0,5).map(r=>({k:'drama',c:r.name,cid:String(r.id),n:r.known_for_department==='Directing'?'監督':'脚本'})):[]}},
+  novel:async q=>{const items=await gb(q,{ja:false});const ql=q.toLowerCase();
+    return{items,creators:uniq(items.map(x=>x.c)).filter(a=>a.toLowerCase().includes(ql)||ql.includes(a.toLowerCase())).slice(0,4).map(a=>({k:'novel',c:a,cid:a,n:'作家'}))}},
+};
+let sTimer;
+function scheduleSearch(){clearTimeout(sTimer);sTimer=setTimeout(runSearch,450)}
+async function runSearch(){
+  const q=$('q').value.trim(),tok=++sTok;
+  if(!q){lastSearch=null;drawFind();return}
+  $('findOut').innerHTML=`<div class="loading"><span class="spin"></span>検索中…</div>`;
+  const ks=fCat==='all'?KS:[fCat];
+  const res=await Promise.all(ks.map(k=>SEARCH[k](q).then(r=>({k,...r}),e=>({k,err:e,items:[],creators:[]}))));
+  if(tok!==sTok)return;
+  lastSearch={q,res};drawFind();
+}
+function drawFind(){
+  chips($('findCat'),fCat,'fcat');
+  const out=$('findOut');
+  if(!lastSearch){out.innerHTML=`<div class="empty">作品名や、アーティスト・監督・作家の名前を入れてください。<br>例：Radiohead、新海誠、村上春樹、葬送のフリーレン</div>`;return}
+  const{res}=lastSearch;
+  const cs=res.flatMap(r=>r.creators);
+  const cr=cs.length?`<div class="crlist"><div class="sub" style="margin:0 0 6px">作り手</div>${cs.map(c=>`<div class="cr"><span class="pill" style="--cc:${CATS[c.k].c}">${CL[c.k]}</span><b>${esc(c.c)}</b><span class="match">${esc(c.n)}</span><button class="cbtn${isCfav(c.k,c.cid)?' on':''}" data-act="cfav" data-k="${c.k}" data-c="${esc(c.c)}" data-cid="${esc(c.cid)}">${isCfav(c.k,c.cid)?HEART+'登録済':HEARTO+'お気に入り'}</button></div>`).join('')}</div>`:'';
+  const errs=res.filter(r=>r.err).map(r=>errLine(r.k,r.err)).join('');
+  const n=fCat==='all'?5:20;
+  const body=res.filter(r=>r.items.length).map(r=>(fCat==='all'?`<h3 class="fh" style="--cc:${CATS[r.k].c}">${icon(r.k)}${CATS[r.k].n}</h3>`:'')+`<div class="list">${r.items.slice(0,n).map(x=>card(x,null,'find')).join('')}</div>`).join('');
+  out.innerHTML=errs+cr+(body||(cs.length?'':`<div class="empty">見つかりませんでした。表記を変えて（英語・ひらがな等）試してください。</div>`));
+}
+
+/* ===== お気に入り ===== */
+function sortedFavs(k){return S.fav.filter(f=>f.x.k===k).sort((a,b)=>b.s-a.s||(b.at||0)-(a.at||0))}
+function drawFav(){
+  const cnt=k=>sortedFavs(k).length+S.cfav.filter(c=>c.k===k).length;
+  $('favCat').innerHTML=[['all','すべて'],...KS.filter(k=>cnt(k)).map(k=>[k,`${CATS[k].n} ${cnt(k)}`])].map(([k,n])=>`<button class="chip${favCat===k?' on':''}" data-favcat="${k}">${n}</button>`).join('');
+  const show=KS.filter(k=>cnt(k)&&(favCat==='all'||favCat===k));
+  $('favOut').innerHTML=show.length?show.map(k=>{
+    const items=sortedFavs(k),cs=S.cfav.filter(c=>c.k===k);
+    return `<section class="fsec"><h3 class="fh" style="--cc:${CATS[k].c}">${icon(k)}${CATS[k].n}<span>${items.length}作品${cs.length?'・'+CL[k]+cs.length:''}</span></h3>
+    ${cs.length?`<div class="crchips"><span class="sub">お気に入りの${CL[k]}</span>${cs.map(c=>`<button class="crchip" data-act="cfav" data-k="${k}" data-c="${esc(c.c)}" data-cid="${esc(c.cid)}">${esc(c.c)}${XI}</button>`).join('')}</div>`:''}
+    ${items.map(f=>{const x=f.x;ITEMS.set(x.id,x);return `<div class="fi">${cover(x,' sm')}<div class="fm"><b>${esc(x.t)}</b><span>${esc(x.c||'')}${x.y?' · '+esc(x.y):''}</span>
+      <div class="stars" role="group" aria-label="点数">${[1,2,3,4,5].map(n=>`<button class="${n<=f.s?'on':''}" data-act="setr" data-id="${esc(x.id)}" data-s="${n}" aria-label="${n}点">★</button>`).join('')}<em>${RATE[f.s]}</em></div></div>
+      <button class="rm" data-act="unfav" data-id="${esc(x.id)}" aria-label="お気に入りから外す">${XI}</button></div>`}).join('')}</section>`}).join('')
+   :`<div class="empty">まだありません。「ディグる」か「さがす」から追加してください。</div>`;
+  $('resetNope').textContent=`非表示にした作品を戻す（${S.nope.length}）`;
+  $('resetNope').disabled=!S.nope.length;
+}
+function drawCount(){$('count').textContent=`${S.fav.length}作品・${S.cfav.length}人`}
+function render(){drawCount();drawDigControls();drawDigResults();drawFind();drawFav()}
+
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)}
+function openSheet(html){$('sheet').innerHTML=html;$('ov').hidden=false;const b=$('sheet').querySelector('button,input');b&&b.focus()}
+function closeSheet(){$('ov').hidden=true;rateId=null}
+function openRate(id){
+  const x=ITEMS.get(id)||(favOf(id)||{}).x;if(!x)return;rateId=id;const f=favOf(id);
+  openSheet(`<p class="sub" style="margin:0">${CATS[x.k].n}${x.c?' · '+esc(x.c):''}</p><h3 class="sht">${esc(x.t)}</h3>
+  <p class="sub">点数をつけてお気に入りに入れる</p>
+  <div class="bigstars">${[1,2,3,4,5].map(n=>`<button class="${f&&n<=f.s?'on':''}" data-act="rate" data-s="${n}"><span>★</span><small>${n}</small></button>`).join('')}</div>
+  <div class="ratelabels"><span>${RATE[1]}</span><span>${RATE[5]}</span></div>
+  <div class="btns">${f?`<button class="ghost danger" data-act="unfav" data-id="${esc(id)}">お気に入りから外す</button>`:''}<button class="ghost" data-act="close">閉じる</button></div>`);
+}
+function openSettings(){
+  const k=S.keys,st=v=>(v||'').trim()?'<span class="ok">設定済み</span>':'<span class="ng">未設定</span>';
+  openSheet(`<h3 class="sht">データ接続の設定</h3>
+  <p class="sub">アニメ（AniList）と小説（Google Books）は設定なしで使えます。映画・ドラマ（TMDB）と音楽（Last.fm）は無料登録でもらえるAPIキーが必要です。キーはこの端末にだけ保存されます。</p>
+  <label class="kl">TMDB APIキー（映画・ドラマ）${st(k.tmdb)}<input class="field" id="kT" value="${esc(k.tmdb||'')}" autocomplete="off" spellcheck="false" placeholder="APIキー または 読み取りアクセストークン"></label>
+  <a class="klink" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDBでキーを取得する</a>
+  <label class="kl">Last.fm APIキー（音楽）${st(k.lastfm)}<input class="field" id="kL" value="${esc(k.lastfm||'')}" autocomplete="off" spellcheck="false"></label>
+  <a class="klink" href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Last.fmでキーを取得する</a>
+  <label class="kl">Google Books APIキー（任意・検索が多いとき用）${st(k.gbooks)}<input class="field" id="kG" value="${esc(k.gbooks||'')}" autocomplete="off" spellcheck="false"></label>
+  <div class="btns"><button class="dig" data-act="savekeys">保存</button><button class="ghost" data-act="close">閉じる</button></div>`);
+}
+function exportText(){
+  const d=new Date(),L=[`Content Digger お気に入り（${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}）`];
+  KS.forEach(k=>{const items=sortedFavs(k),cs=S.cfav.filter(c=>c.k===k);if(!items.length&&!cs.length)return;
+    L.push('',`■ ${CATS[k].n}`);
+    items.forEach(f=>{const x=f.x;L.push(`${stars(f.s)} ${x.t}${x.c?' / '+x.c:''}${x.y?'（'+x.y+'）':''}`)});
+    if(cs.length)L.push(`お気に入りの${CL[k]}：${cs.map(c=>c.c).join('、')}`)});
+  return L.join('\n');
+}
+function openExport(){
+  if(!S.fav.length&&!S.cfav.length){toast('お気に入りがまだありません');return}
+  openSheet(`<h3 class="sht">お気に入りを書き出し</h3><p class="sub">このテキストをコピーして、LINEやSNSで共有できます。</p>
+  <textarea class="field exp" id="expT" readonly rows="10">${esc(exportText())}</textarea>
+  <div class="btns"><button class="dig" data-act="copy">コピー</button>${navigator.share?'<button class="ghost" data-act="share">共有…</button>':''}<button class="ghost" data-act="close">閉じる</button></div>`);
+}
+
+/* ===== 操作 ===== */
+const reDig=()=>{lastDig=null;dirty=true;drawDigControls();runDig()};
+document.addEventListener('click',e=>{
+  if(e.target.id==='ov'){closeSheet();return}
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(d.tab){document.querySelectorAll('nav button').forEach(n=>n.classList.toggle('on',n===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+d.tab));window.scrollTo(0,0);
+    if(d.tab==='dig'&&dirty){lastDig=null;drawDigResults()}else render();return}
+  if(d.cat){cat=d.cat;reDig();return}
+  if(d.mood){mood=mood===d.mood?'':d.mood;reDig();return}
+  if(d.depth!==undefined){S.d=+d.depth;save();reDig();return}
+  if(d.rg!==undefined){rgF=d.rg;reDig();return}
+  if(d.ge!==undefined){geF=d.ge;reDig();return}
+  if(d.fcat){fCat=d.fcat;drawFind();runSearch();return}
+  if(d.favcat){favCat=d.favcat;drawFav();return}
+  switch(d.act){
+    case'fav':openRate(d.id);return;
+    case'rate':{const s=+d.s,f=favOf(rateId);
+      if(f)f.s=s;else{const x=ITEMS.get(rateId);if(!x)return;const fx=JSON.parse(JSON.stringify(x));S.fav.push({x:fx,s,at:Date.now()});
+        enrich(fx).then(()=>{save();drawFav()})}
+      save();dirty=true;closeSheet();toast(`★${s}（${RATE[s]}）で登録しました`);render();return}
+    case'setr':{const f=favOf(d.id);if(f){f.s=+d.s;save();dirty=true;drawFav();drawCount()}return}
+    case'unfav':S.fav=S.fav.filter(f=>f.x.id!==d.id);save();dirty=true;closeSheet();toast('お気に入りから外しました');render();return;
+    case'cfav':{const i=S.cfav.findIndex(c=>c.k===d.k&&c.cid===d.cid);
+      if(i<0){S.cfav.push({k:d.k,c:d.c,cid:d.cid,at:Date.now()});toast(`${CL[d.k]}「${d.c}」をお気に入りにしました`)}else{S.cfav.splice(i,1);toast(`「${d.c}」を外しました`)}
+      save();dirty=true;render();return}
+    case'nope':S.nope.push(d.id);save();toast('今後は表示しません');drawDigResults();return;
+    case'close':closeSheet();return;
+    case'export':openExport();return;
+    case'settings':openSettings();return;
+    case'savekeys':S.keys={tmdb:$('kT').value.trim(),lastfm:$('kL').value.trim(),gbooks:$('kG').value.trim()};save();cache.clear();artistCache.clear();onboard=null;closeSheet();toast('保存しました');lastDig=null;dirty=true;render();return;
+    case'copy':{const t=$('expT');const sel=()=>{t.focus();t.select();toast('選択しました。長押しでコピーしてください')};
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t.value).then(()=>toast('コピーしました'),sel);else sel();return}
+    case'share':navigator.share({title:'Content Digger お気に入り',text:$('expT').value}).catch(()=>{});return;
+  }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeSheet()});
+$('digBtn').addEventListener('click',()=>{seed++;const b=$('digBtn');b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin');lastDig=null;dirty=true;runDig()});
+$('q').addEventListener('input',scheduleSearch);
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(sTimer);runSearch()}});
+$('resetNope').addEventListener('click',()=>{S.nope=[];save();toast('非表示を解除しました');dirty=true;render()});
+let armed=false;
+$('resetAll').addEventListener('click',()=>{
+  const b=$('resetAll');
+  if(!armed){armed=true;b.textContent='もう一度押すとリセット';setTimeout(()=>{armed=false;b.textContent='すべてリセット'},3000);return}
+  S={fav:[],cfav:[],nope:[],d:1,keys:S.keys};save();armed=false;b.textContent='すべてリセット';toast('リセットしました');lastDig=null;dirty=true;render();
+});
+render();
+}
+</script>
+</body>
+</html>

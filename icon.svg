@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2350"/>
+      <stop offset="1" stop-color="#15122a"/>
+    </linearGradient>
+    <linearGradient id="crate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff6b4f"/>
+      <stop offset="1" stop-color="#e2452a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- 後ろのレコード -->
+  <g transform="translate(176 214) rotate(-14)">
+    <circle r="112" fill="#0b0918"/>
+    <circle r="112" fill="none" stroke="#3a3268" stroke-width="3"/>
+    <circle r="84" fill="none" stroke="#2c2650" stroke-width="3"/>
+    <circle r="62" fill="none" stroke="#2c2650" stroke-width="3"/>
+    <circle r="36" fill="#7a5ae0"/>
+    <circle r="7" fill="#0b0918"/>
+  </g>
+  <!-- 前のレコード -->
+  <g transform="translate(316 196) rotate(10)">
+    <circle r="124" fill="#100d22"/>
+    <circle r="124" fill="none" stroke="#4a4180" stroke-width="3"/>
+    <circle r="96" fill="none" stroke="#2f2957" stroke-width="3"/>
+    <circle r="72" fill="none" stroke="#2f2957" stroke-width="3"/>
+    <circle r="42" fill="#ff5a3c"/>
+    <circle r="8" fill="#100d22"/>
+  </g>
+  <!-- 木箱（クレート） -->
+  <path d="M84 288 H428 L408 452 Q406 464 394 464 H118 Q106 464 104 452 Z" fill="url(#crate)"/>
+  <rect x="84" y="276" width="344" height="28" rx="10" fill="#ff8a70"/>
+  <rect x="150" y="340" width="212" height="22" rx="11" fill="#b8321c" opacity=".55"/>
+</svg>
