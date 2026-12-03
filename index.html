@@ -66,6 +66,13 @@ h2{font-size:20px;margin:18px 0 8px}
 .acts{grid-column:1/-1;display:flex;gap:8px;border-top:1px dashed var(--line);padding-top:8px}
 .act{flex:1;min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:500;text-decoration:none;color:inherit}
 .act svg{width:17px;height:17px}
+.act.saved{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.navb{position:relative}.badge{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#fff;font-size:11px;line-height:18px;font-weight:700}
+.li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;margin-bottom:8px}
+.li .fm b{font-size:15px;line-height:1.3}.li .when{font-size:12px;color:var(--mute)}
+.lacts{grid-column:1/-1;display:flex;gap:6px}
+.lacts .act{min-height:38px;font-size:13px}
+@media(max-width:380px){.acts .act{font-size:12px;gap:4px}.acts .act svg{width:15px;height:15px}}
 .act.faved{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 .gtag{font-size:12px;font-weight:700;padding:0 7px;border-radius:999px;border:1.5px solid var(--line)}
 .depth{font-size:12px;font-weight:700;padding:0 7px;border-radius:999px}
@@ -167,6 +174,12 @@ nav button.on{color:var(--acc)}
     <div class="row" id="findCat"></div>
     <div id="findOut"></div>
   </section>
+  <section class="view" id="v-later">
+    <div class="favhead"><h2>気になるリスト</h2><button class="ghost" data-act="export" data-what="later"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>書き出し</button></div>
+    <p class="sub">ディグ中に「気になる」を押した作品がここに貯まります。見たら「見た！」で点数をつけると、お気に入りに移ります。</p>
+    <div class="row" id="laterCat"></div>
+    <div id="laterOut"></div>
+  </section>
   <section class="view" id="v-fav">
     <div class="favhead"><h2>お気に入り</h2><button class="ghost" data-act="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>書き出し</button></div>
     <p class="sub">点数が高い作品と、お気に入りの作り手ほど、おすすめに強く効きます。</p>
@@ -182,6 +195,7 @@ nav button.on{color:var(--acc)}
 <nav>
   <button class="on" data-tab="dig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M7 9V5h3v4M11 9V4h3v5M15 9V6h3v3"/></svg>ディグる</button>
   <button data-tab="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>さがす</button>
+  <button data-tab="later" class="navb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>気になる<span class="badge" id="laterBadge" hidden></span></button>
   <button data-tab="fav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>お気に入り</button>
 </nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -223,16 +237,18 @@ const MOOD_SUBJ={'切ない':'love stories','熱い':'adventure','爽やか':'fr
 const JP=/[぀-ヿ㐀-鿿]/;
 
 /* ===== 状態 ===== */
-let S={fav:[],cfav:[],nope:[],d:1,keys:{}};
+let S={fav:[],cfav:[],nope:[],later:[],d:1,keys:{}};
 let lostOld=false;
 try{const s=JSON.parse(localStorage.getItem('cd2')||'null');if(s&&Array.isArray(s.fav))S=Object.assign(S,s);else if(localStorage.getItem('cd1'))lostOld=true}catch(e){}
 S.fav=S.fav.filter(f=>f&&f.x&&f.x.id&&!String(f.x.id).startsWith('lf:'));S.cfav=(S.cfav||[]).filter(c=>c&&c.k&&c.cid&&!(c.k==='music'&&!/^\d+$/.test(c.cid)));S.keys=S.keys||{};
 if(![0,1,2].includes(S.d))S.d=1;
+S.later=(Array.isArray(S.later)?S.later:[]).filter(l=>l&&l.x&&l.x.id&&!String(l.x.id).startsWith('lf:'));
 const save=()=>{try{localStorage.setItem('cd2',JSON.stringify(S))}catch(e){}};
 const ITEMS=new Map();
 const favOf=id=>S.fav.find(f=>f.x.id===id);
+const laterOf=id=>S.later.find(l=>l.x.id===id);
 const isCfav=(k,cid)=>S.cfav.some(c=>c.k===k&&c.cid===String(cid));
-let cat='all',mood='',seed=1,fCat='all',favCat='all',geF='',rgF='',rateId=null;
+let cat='all',mood='',seed=1,fCat='all',favCat='all',laterCat='all',geF='',rgF='',rateId=null;
 let digTok=0,sTok=0,lastDig=null,lastSearch=null,dirty=true,onboard=null;
 
 /* ===== 小道具 ===== */
@@ -370,6 +386,7 @@ function enrich(x){return x.k==='music'?enrichMusic(x):(x.k==='movie'||x.k==='dr
 function profile(){
   const favs=S.fav.map(f=>({x:f.x,w:RW[f.s]||1}));
   const P={},G={},R={},ja={};let gn=0;
+  S.later.forEach(l=>{[...l.x.g,...(l.x.f||[])].forEach(t=>P[t]=(P[t]||0)+0.3)});
   favs.forEach(f=>{[...f.x.g,...(f.x.f||[])].forEach(t=>P[t]=(P[t]||0)+f.w);
     if(f.x.k==='music'&&f.x.ge){G[f.x.ge]=(G[f.x.ge]||0)+f.w;gn+=f.w;if(f.x.rg)R[f.x.rg]=(R[f.x.rg]||0)+f.w}});
   ['movie','drama'].forEach(k=>{const l=favs.filter(f=>f.x.k===k);ja[k]=l.length?l.filter(f=>f.x.lang==='ja').length/l.length:0});
@@ -525,6 +542,8 @@ async function runDig(){
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${CATS[k].i}</svg>`;
 const HEART='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
 const HEARTO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
+const BMO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+const BMF='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
 const XI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const GO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
 function link(x){const q=encodeURIComponent(x.t+' '+(x.c||''));return x.k==='music'?'https://www.youtube.com/results?search_query='+q:'https://www.google.com/search?q='+q}
@@ -556,6 +575,7 @@ function card(x,e,mode){
   <h3>${esc(x.t)}</h3>${x.t2?`<p class="by">${esc(x.t2)}</p>`:''}<p class="by">${x.y?esc(x.y)+' · ':''}${x.c?esc(role):''}</p>${cbtn(x)}
   ${e?`<p class="why">${whyText(e,lastDig?lastDig.P:{})}</p>`:(x.g.length?`<div class="tags">${x.g.slice(0,5).map(t=>'#'+esc(t)).join(' ')}</div>`:'')}</div>
   <div class="acts"><button class="act${f?' faved':''}" data-act="fav" data-id="${esc(x.id)}">${f?HEART+'<span class="sc">★'+f.s+'</span>':HEARTO+'好き'}</button>
+  ${f?'':`<button class="act${laterOf(x.id)?' saved':''}" data-act="later" data-id="${esc(x.id)}">${laterOf(x.id)?BMF+'保存済':BMO+'気になる'}</button>`}
   ${mode==='dig'?`<button class="act" data-act="nope" data-id="${esc(x.id)}">${XI}興味なし</button>`:''}
   <a class="act" href="${link(x)}" target="_blank" rel="noopener">${GO}見てみる</a></div></article>`;
 }
@@ -667,8 +687,19 @@ function drawFav(){
   $('resetNope').textContent=`非表示にした作品を戻す（${S.nope.length}）`;
   $('resetNope').disabled=!S.nope.length;
 }
+function drawLater(){
+  const cnt=k=>S.later.filter(l=>l.x.k===k).length;
+  $('laterCat').innerHTML=[['all',`すべて ${S.later.length}`],...KS.filter(k=>cnt(k)).map(k=>[k,`${CATS[k].n} ${cnt(k)}`])].map(([k,n])=>`<button class="chip${laterCat===k?' on':''}" data-latercat="${k}">${n}</button>`).join('');
+  const L=S.later.filter(l=>laterCat==='all'||l.x.k===laterCat).sort((a,b)=>b.at-a.at);
+  $('laterOut').innerHTML=L.length?L.map(l=>{const x=l.x,dt=new Date(l.at);ITEMS.set(x.id,x);
+    return `<div class="li">${cover(x,' sm')}<div class="fm"><div class="top"><span class="pill" style="--cc:${CATS[x.k].c}">${CATS[x.k].n}</span>${x.ge?`<span class="gtag">${esc(x.ge)}</span>`:''}</div>
+      <b>${esc(x.t)}</b><span>${esc(x.c||'')}${x.y?' · '+esc(x.y):''}</span><span class="when">${dt.getMonth()+1}/${dt.getDate()}に保存</span></div>
+      <div class="lacts"><a class="act" href="${link(x)}" target="_blank" rel="noopener">${GO}見てみる</a><button class="act" data-act="fav" data-id="${esc(x.id)}">${HEARTO}見た！</button><button class="act" data-act="later" data-id="${esc(x.id)}">${XI}外す</button></div></div>`}).join('')
+    :`<div class="empty">まだありません。<br>ディグった作品の「気になる」を押すと、ここに保存されます。</div>`;
+  const bd=$('laterBadge');bd.hidden=!S.later.length;bd.textContent=S.later.length>99?'99+':S.later.length;
+}
 function drawCount(){$('count').textContent=`${S.fav.length}作品・${S.cfav.length}人`}
-function render(){drawCount();drawDigControls();drawDigResults();drawFind();drawFav()}
+function render(){drawCount();drawDigControls();drawDigResults();drawFind();drawLater();drawFav()}
 
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)}
 function openSheet(html){$('sheet').innerHTML=html;$('ov').hidden=false;const b=$('sheet').querySelector('button,input');b&&b.focus()}
@@ -698,10 +729,17 @@ function exportText(){
     if(cs.length)L.push(`お気に入りの${CL[k]}：${cs.map(c=>c.c).join('、')}`)});
   return L.join('\n');
 }
-function openExport(){
-  if(!S.fav.length&&!S.cfav.length){toast('お気に入りがまだありません');return}
-  openSheet(`<h3 class="sht">お気に入りを書き出し</h3><p class="sub">このテキストをコピーして、LINEやSNSで共有できます。</p>
-  <textarea class="field exp" id="expT" readonly rows="10">${esc(exportText())}</textarea>
+function laterText(){
+  const d=new Date(),L=[`Content Digger 気になるリスト（${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}）`];
+  KS.forEach(k=>{const items=S.later.filter(l=>l.x.k===k).sort((a,b)=>b.at-a.at);if(!items.length)return;
+    L.push('',`■ ${CATS[k].n}`);items.forEach(l=>{const x=l.x;L.push(`・${x.t}${x.c?' / '+x.c:''}${x.y?'（'+x.y+'）':''}`)})});
+  return L.join('\n');
+}
+function openExport(what){
+  const lt=what==='later';
+  if(lt?!S.later.length:(!S.fav.length&&!S.cfav.length)){toast(lt?'気になるリストがまだ空です':'お気に入りがまだありません');return}
+  openSheet(`<h3 class="sht">${lt?'気になるリスト':'お気に入り'}を書き出し</h3><p class="sub">このテキストをコピーして、LINEやSNSで共有できます。</p>
+  <textarea class="field exp" id="expT" readonly rows="10">${esc(lt?laterText():exportText())}</textarea>
   <div class="btns"><button class="dig" data-act="copy">コピー</button>${navigator.share?'<button class="ghost" data-act="share">共有…</button>':''}<button class="ghost" data-act="close">閉じる</button></div>`);
 }
 
@@ -720,20 +758,26 @@ document.addEventListener('click',e=>{
   if(d.ge!==undefined){geF=d.ge;reDig();return}
   if(d.fcat){fCat=d.fcat;drawFind();runSearch();return}
   if(d.favcat){favCat=d.favcat;drawFav();return}
+  if(d.latercat){laterCat=d.latercat;drawLater();return}
   switch(d.act){
     case'fav':openRate(d.id);return;
     case'rate':{const s=+d.s,f=favOf(rateId);
       if(f)f.s=s;else{const x=ITEMS.get(rateId);if(!x)return;const fx=JSON.parse(JSON.stringify(x));S.fav.push({x:fx,s,at:Date.now()});
         enrich(fx).then(()=>{save();drawFav()})}
-      save();dirty=true;closeSheet();toast(`★${s}（${RATE[s]}）で登録しました`);render();return}
+      const wasLater=!!laterOf(rateId);if(wasLater)S.later=S.later.filter(l=>l.x.id!==rateId);
+      save();dirty=true;closeSheet();toast(wasLater?`★${s}でお気に入りに移しました`:`★${s}（${RATE[s]}）で登録しました`);render();return}
     case'setr':{const f=favOf(d.id);if(f){f.s=+d.s;save();dirty=true;drawFav();drawCount()}return}
     case'unfav':S.fav=S.fav.filter(f=>f.x.id!==d.id);save();dirty=true;closeSheet();toast('お気に入りから外しました');render();return;
     case'cfav':{const i=S.cfav.findIndex(c=>c.k===d.k&&c.cid===d.cid);
       if(i<0){S.cfav.push({k:d.k,c:d.c,cid:d.cid,at:Date.now()});toast(`${CL[d.k]}「${d.c}」をお気に入りにしました`)}else{S.cfav.splice(i,1);toast(`「${d.c}」を外しました`)}
       save();dirty=true;render();return}
+    case'later':{const i=S.later.findIndex(l=>l.x.id===d.id);
+      if(i<0){const x=ITEMS.get(d.id);if(!x)return;const lx=JSON.parse(JSON.stringify(x));S.later.push({x:lx,at:Date.now()});enrich(lx).then(()=>{save();drawLater()});toast('気になるリストに保存しました')}
+      else{S.later.splice(i,1);toast('気になるリストから外しました')}
+      save();drawLater();drawDigResults();if(lastSearch)drawFind();return}
     case'nope':S.nope.push(d.id);save();toast('今後は表示しません');drawDigResults();return;
     case'close':closeSheet();return;
-    case'export':openExport();return;
+    case'export':openExport(d.what);return;
     case'settings':openSettings();return;
     case'savekeys':S.keys={tmdb:$('kT').value.trim(),gbooks:$('kG').value.trim()};save();cache.clear();onboard=null;closeSheet();toast('保存しました');lastDig=null;dirty=true;render();return;
     case'copy':{const t=$('expT');const sel=()=>{t.focus();t.select();toast('選択しました。長押しでコピーしてください')};
@@ -750,7 +794,7 @@ let armed=false;
 $('resetAll').addEventListener('click',()=>{
   const b=$('resetAll');
   if(!armed){armed=true;b.textContent='もう一度押すとリセット';setTimeout(()=>{armed=false;b.textContent='すべてリセット'},3000);return}
-  S={fav:[],cfav:[],nope:[],d:1,keys:S.keys};save();armed=false;b.textContent='すべてリセット';toast('リセットしました');lastDig=null;dirty=true;render();
+  S={fav:[],cfav:[],nope:[],later:[],d:1,keys:S.keys};save();armed=false;b.textContent='すべてリセット';toast('リセットしました');lastDig=null;dirty=true;render();
 });
 render();
 }
