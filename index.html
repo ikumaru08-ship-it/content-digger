@@ -527,7 +527,7 @@ const HEART='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.5
 const HEARTO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
 const XI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const GO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
-function link(x){const q=encodeURIComponent(x.t+' '+(x.c||''));if(x.k==='music'&&x.dl)return x.dl;return x.k==='music'?'https://www.youtube.com/results?search_query='+q:'https://www.google.com/search?q='+q}
+function link(x){const q=encodeURIComponent(x.t+' '+(x.c||''));return x.k==='music'?'https://www.youtube.com/results?search_query='+q:'https://www.google.com/search?q='+q}
 function cover(x,cls=''){const h=hash(x.t);return `<div class="cover${cls}" style="--h1:${h%360};--h2:${(h>>9)%360}"><b>${esc([...String(x.t)][0]||'?')}</b>${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${icon(x.k)}</div>`}
 function cbtn(x){if(!x.c)return '';if(!x.cid)return `<span class="cname">${esc(x.c)}</span>`;const on=isCfav(x.k,x.cid);
   return `<button class="cbtn${on?' on':''}" data-act="cfav" data-k="${x.k}" data-c="${esc(x.c)}" data-cid="${esc(x.cid)}" aria-label="${esc(CL[x.k])}をお気に入り">${on?HEART:HEARTO}${esc(x.c)}</button>`}
