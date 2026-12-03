@@ -4,7 +4,7 @@
 
 - アニメ：AniList
 - 映画・ドラマ：TMDB（This product uses the TMDB API but is not endorsed or certified by TMDB.）
-- 音楽：Last.fm
-- 小説：Google Books
+- 音楽：Deezer
+- 小説：Open Library（Google Booksのキーがあれば併用）
 
 APIキーは各自のブラウザにだけ保存され、このリポジトリには含まれません。
