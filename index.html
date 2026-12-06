@@ -337,7 +337,7 @@ function mkDZ(t,ex={}){
   if(!t||!t.id||!t.artist||t.type&&t.type!=='track')return null;
   const r=+t.rank||0,al=t.album||{};
   const x={id:'dz:'+t.id,k:'music',t:t.title_short||t.title,c:t.artist.name,cid:String(t.artist.id),aid:t.artist.id,alb:al.id||'',y:'',g:[],f:['dza:'+t.artist.id],
-    ge:ex.ge||'',rg:JP.test(t.artist.name+(t.title||'')+(al.title||''))?'邦':'',p:r?(r>=750000?1:r>=450000?2:3):(ex.p||2),pk:!!r,img:al.cover_medium||'',dl:t.link||''};
+    ge:ex.ge||'',rg:quickRg(t.artist.name),p:r?(r>=750000?1:r>=450000?2:3):(ex.p||2),pk:!!r,img:al.cover_medium||'',dl:t.link||''};
   if(x.ge){x.f.push('dzg:'+x.ge);x.g=sp(DZ_GMOOD[DZID[x.ge]])}
   return x;
 }
@@ -359,6 +359,31 @@ function mkOL(d){
 function mergeX(a,b){['c','cid','cl','img','y','ge','rg','t2'].forEach(f=>{if(!a[f]&&b[f])a[f]=b[f]});a.g=uniq([...a.g,...b.g]);a.f=uniq([...(a.f||[]),...(b.f||[])]);if(!a.pk&&b.pk){a.p=b.p;a.pk=true}}
 
 /* ===== 情報の補完（作り手・ジャンル） ===== */
+const KANA=/[\u3040-\u30ff]/,KANJI=/[\u3400-\u9fff]/;
+const jpStr=v=>!!v&&!KR.test(v)&&(KANA.test(v)||KANJI.test(v));
+function quickRg(name){if(KR.test(name||''))return'洋';return jpStr(name)?'邦':''}
+const JP_LABEL=/japan|ジャパン|株式会社|avex|victor|pony ?canyon|toy'?s ?factory|king records|lantis|aniplex|nippon columbia|tokuma|vap|teichiku|a-sketch|sacra music|ki\/oon|sme records|universal music llc|sony music labels|sony music associated|rhythm zone|cutting edge|unborde|toho|flying dog|for life|bandai namco|kadokawa|movic|tunecore japan|big up!|frekul|dirigent|space shower|ldh|crown|being|zealot|eggs|ultra-vybe|p-vine|nbcuniversal entertainment japan|lastrum|daiki sound|tower records/i;
+let RGC={};try{RGC=JSON.parse(localStorage.getItem('cdRg')||'{}')||{}}catch(e){}
+const saveRGC=()=>{try{localStorage.setItem('cdRg',JSON.stringify(RGC))}catch(e){}};
+const rgPend=new Map();
+// 名前→上位曲の曲名→レーベル→関連アーティストの順に手がかりを集めて点数化
+function artistRg(aid,name,label){
+  const q=quickRg(name);if(q)return Promise.resolve(q);
+  const key=String(aid);if(RGC[key])return Promise.resolve(RGC[key]);
+  if(rgPend.has(key))return rgPend.get(key);
+  const p=(async()=>{
+    const ts=arr((await dz(`/artist/${aid}/top`,{limit:10})).data);
+    const r1=ts.length?ts.filter(t=>jpStr(t.title||'')).length/ts.length:0;
+    const lab=label&&JP_LABEL.test(label)?1.5:0;
+    let sc=3*r1+lab,res;
+    if(sc>=2)res='邦';
+    else if(sc===0)res='洋';
+    else{const rs=arr((await dz(`/artist/${aid}/related`,{limit:12})).data);
+      const r2=rs.length?rs.filter(a=>jpStr(a.name||'')).length/rs.length:0;
+      sc+=2*r2;res=sc>=2?'邦':'洋'}
+    RGC[key]=res;saveRGC();return res})();
+  rgPend.set(key,p);p.catch(()=>{}).then(()=>rgPend.delete(key));return p;
+}
 async function enrichMusic(x){
   try{
     if(x.alb){const a=await dz('/album/'+x.alb);
@@ -368,10 +393,10 @@ async function enrichMusic(x){
       if(a.release_date)x.y=String(a.release_date).slice(0,4);
       x.f=uniq([...x.f,...names.map(n=>'dzg:'+n),x.ge&&'dzg:'+x.ge]);
       if(x.ge)x.g=uniq([...x.g,...sp(DZ_GMOOD[DZID[x.ge]])]);
-      const jpName=JP.test(x.c+x.t+(a.title||''))||names.some(n=>/j-?pop|j-?rock|japan|anime/i.test(n));
-      x.rg=jpName||(gid===16&&!KR.test(x.c))?'邦':'洋';
-    }else if(!x.rg)x.rg=JP.test(x.c)?'邦':'洋';
-  }catch(e){if(!x.rg)x.rg=JP.test(x.c)?'邦':'洋'}
+      x.lab=a.label||'';
+    }
+    if(x.aid)x.rg=await artistRg(x.aid,x.c,x.lab);else if(!x.rg)x.rg=quickRg(x.c)||'洋';
+  }catch(e){if(!x.rg)x.rg=quickRg(x.c)}
 }
 async function enrichTM(x){
   if(x.c)return;
@@ -401,31 +426,43 @@ function pick(favs,n){return favs.map(f=>({f,r:f.w*(seed>1?0.5+rnd(f.x.id+'|'+se
 const tagPage=()=>[1,2+(seed-1)%3,5+(seed-1)%8][S.d];
 
 /* ===== 候補の取得 ===== */
+const JP_GQ={'ロック':['邦ロック','J-Rock'],'ポップ':['J-Pop','邦楽 ヒット'],'ヒップホップ':['日本語ラップ','J-Hip Hop'],'R&B':['J-R&B','日本 R&B'],'エレクトロ':['テクノポップ','J-エレクトロ'],'ダンス':['J-Pop ダンス','ダンスミュージック 日本'],'オルタナ・インディー':['邦楽 インディーズ','J-Indie'],'ジャズ':['日本のジャズ','ジャズ 邦楽'],'クラシック':['日本 クラシック','邦人作曲家'],'フォーク':['フォークソング 日本','弾き語り 邦楽'],'メタル':['ジャパメタ','J-Metal'],'ソウル・ファンク':['シティポップ','J-Funk'],'サントラ':['アニメ サントラ','日本映画 サウンドトラック'],'アジア':['J-Pop','邦楽'],'ブルース':['日本 ブルース','ブルース 邦楽'],'レゲエ':['ジャパレゲ','J-Reggae']};
+const JP_BASEQ=['J-Pop','J-Rock','邦楽','邦ロック','アニソン','シティポップ','ボカロ','日本語ラップ'];
 async function srcMusic(ctx,favs,cfs,xm){
   const out=[],jobs=[];const push=(x,w,why)=>{if(x)out.push({x,w,why})};
+  // 邦楽/洋楽を選んでいるときは、その地域のお気に入りを種にする（なければ全部）
+  const inRg=v=>!rgF||v===rgF;
+  const fv=favs.filter(f=>inRg(f.x.rg||quickRg(f.x.c))),cv=cfs.filter(c=>inRg(RGC[c.cid]||quickRg(c.c)));
+  const sf=rgF&&fv.length?fv:(rgF?[]:favs),sc=rgF&&cv.length?cv:(rgF?[]:cfs);
   const off=[0,4,10][S.d]+((seed-1)*3)%8;
-  const relTops=(aid,why,w)=>dz(`/artist/${aid}/related`,{limit:40}).then(async r=>{const rel=arr(r.data);const st=Math.min(off,Math.max(0,rel.length-3));
+  const relTops=(aid,why,w)=>dz(`/artist/${aid}/related`,{limit:40}).then(async r=>{let rel=arr(r.data);
+    if(rgF==='邦')rel=rel.filter(a=>RGC[String(a.id)]!=='洋'&&quickRg(a.name)!=='洋');
+    const st=Math.min(off,Math.max(0,rel.length-3));
     await Promise.allSettled(rel.slice(st,st+3).map(a=>dz(`/artist/${a.id}/top`,{limit:5}).then(rr=>arr(rr.data).forEach((t,i)=>push(mkDZ(t),w*(1-i/10),why)))))});
-  pick(favs,4).forEach(f=>{if(!f.x.aid)return;
+  pick(sf,4).forEach(f=>{if(!f.x.aid)return;
     jobs.push(dz(`/artist/${f.x.aid}/radio`,{limit:40}).then(r=>arr(r.data).forEach((t,i)=>push(mkDZ(t),f.w*(1-i/60),{type:'fav',from:f.x}))));
     jobs.push(relTops(f.x.aid,{type:'fav',from:f.x},0.8*f.w))});
-  cfs.slice(0,4).forEach(c=>{
+  sc.slice(0,4).forEach(c=>{
     jobs.push(dz(`/artist/${c.cid}/top`,{limit:15}).then(r=>arr(r.data).forEach((t,i)=>push(mkDZ(t),1.2*(1-i/30),{type:'creator',name:c.c}))));
     jobs.push(relTops(c.cid,{type:'simart',name:c.c},0.9))});
+  // プレイリスト検索から曲を集める（深さに応じて後ろのプレイリストも使う）
+  const plJob=(q,why,w,ex={},n=1)=>jobs.push(dz('/search/playlist',{q,limit:12}).then(async r=>{const pl=arr(r.data);if(!pl.length)return;
+    const st=Math.min([0,2,5][S.d]+((seed-1)%4),Math.max(0,pl.length-n));
+    await Promise.allSettled(pl.slice(st,st+n).map(p=>dz(`/playlist/${p.id}/tracks`,{limit:50}).then(tr=>arr(tr.data).forEach((t,i)=>{const x=mkDZ(t,ex);if(x){if(why.mood)x.g=uniq([...x.g,why.mood]);push(x,w*(1-i/80),why)}}))))}));
   const tg=geF||topKeys(ctx.G,'',1)[0],gid=DZID[tg];
-  if(gid!=null){
+  if(rgF==='邦'){
+    // 邦楽：日本向けのプレイリストを主な候補源にする
+    if(tg&&JP_GQ[tg])JP_GQ[tg].forEach(q=>plJob(q,{type:'genre',ge:tg},0.75,{ge:tg}));
+    const b=(seed-1)%JP_BASEQ.length;[JP_BASEQ[b],JP_BASEQ[(b+3)%JP_BASEQ.length]].forEach(q=>plJob(q,{type:'genre'},0.6,{},2));
+  }else if(gid!=null){
     if(S.d===0)jobs.push(dz(`/chart/${gid}/tracks`,{limit:50}).then(r=>arr(r.data).forEach((t,i)=>push(mkDZ(t,{ge:tg}),0.7*(1-i/80),{type:'genre',ge:tg}))));
     else jobs.push(dz(`/genre/${gid}/artists`).then(async r=>{const as=arr(r.data);const st=Math.min([0,8,20][S.d]+((seed-1)*4)%12,Math.max(0,as.length-4));
       await Promise.allSettled(as.slice(st,st+4).map(a=>dz(`/artist/${a.id}/top`,{limit:5}).then(rr=>arr(rr.data).forEach((t,i)=>push(mkDZ(t,{ge:tg}),0.7*(1-i/10),{type:'genre',ge:tg})))))}));
   }
   const mm=mood||xm;
   if(mm&&DZ_MOODQ[mm]){const jp=rgF==='邦'||(rgF!=='洋'&&(ctx.R['邦']||0)>(ctx.R['洋']||0));
-    jobs.push(dz('/search/playlist',{q:DZ_MOODQ[mm][jp?1:0],limit:6}).then(async r=>{const pl=arr(r.data);const p=pl[(seed-1)%Math.max(1,pl.length)];if(!p)return;
-      const tr=await dz(`/playlist/${p.id}/tracks`,{limit:60});
-      arr(tr.data).forEach((t,i)=>{const x=mkDZ(t);if(x){x.g=uniq([...x.g,mm]);push(x,0.7*(1-i/90),mood?{type:'mood',mood}:{type:'cross',mood:xm})}})}));
-  }
-  if(rgF==='邦')jobs.push(dz('/search/playlist',{q:['J-Pop','J-Rock','邦楽'][(seed-1)%3],limit:3}).then(async r=>{const p=arr(r.data)[0];if(!p)return;
-    const tr=await dz(`/playlist/${p.id}/tracks`,{limit:50});arr(tr.data).forEach((t,i)=>push(mkDZ(t),0.6*(1-i/80),{type:'genre'}))}));
+    plJob(DZ_MOODQ[mm][jp?1:0],mood?{type:'mood',mood}:{type:'cross',mood:xm},0.7);
+    if(rgF==='邦')plJob(DZ_MOODQ[mm][1]+' 邦楽',mood?{type:'mood',mood}:{type:'cross',mood:xm},0.7);}
   await settle(jobs);return out;
 }
 async function srcAnime(ctx,favs,cfs,xm){
@@ -525,8 +562,9 @@ async function runDig(append=false){
     if(!favs.length&&!cfs.length&&!xm&&!mood&&!(k==='music'&&geF))return[];
     try{
       let L=rank(k,await SRC[k](ctx,favs,cfs,xm),ctx).filter(e=>!prevIds.has(e.x.id));
-      const pre=(k==='music'&&(mood||rgF||geF))?36:24;
+      const pre=(k==='music'&&rgF)?60:(k==='music'&&(mood||geF))?36:24;
       await Promise.allSettled(L.slice(0,pre).map(e=>enrich(e.x)));
+      if(k==='music'&&rgF)L=L.slice(0,pre);
       L=applyFilters(k,L);
       const mx=Math.max(1e-9,...L.map(e=>e.s));L.forEach(e=>e.ns=e.s/mx);
       return L.slice(0,cat==='all'?24:60);
