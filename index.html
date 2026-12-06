@@ -359,29 +359,32 @@ function mkOL(d){
 function mergeX(a,b){['c','cid','cl','img','y','ge','rg','t2'].forEach(f=>{if(!a[f]&&b[f])a[f]=b[f]});a.g=uniq([...a.g,...b.g]);a.f=uniq([...(a.f||[]),...(b.f||[])]);if(!a.pk&&b.pk){a.p=b.p;a.pk=true}}
 
 /* ===== 情報の補完（作り手・ジャンル） ===== */
-const KANA=/[\u3040-\u30ff]/,KANJI=/[\u3400-\u9fff]/;
-const jpStr=v=>!!v&&!KR.test(v)&&(KANA.test(v)||KANJI.test(v));
+// Deezerは日本からだと洋楽の名前・曲名をカタカナにして返すので、カタカナは弱い手がかりにとどめる
+const HK=/[぀-ゟ㐀-鿿]/,KATA=/[゠-ヿ]/;
+const jpStr=v=>!!v&&!KR.test(v)&&HK.test(v);
+function nameScore(v){if(!v||KR.test(v))return 0;if(HK.test(v))return 1;if(KATA.test(v))return 0.3;return 0}
 function quickRg(name){if(KR.test(name||''))return'洋';return jpStr(name)?'邦':''}
-const JP_LABEL=/japan|ジャパン|株式会社|avex|victor|pony ?canyon|toy'?s ?factory|king records|lantis|aniplex|nippon columbia|tokuma|vap|teichiku|a-sketch|sacra music|ki\/oon|sme records|universal music llc|sony music labels|sony music associated|rhythm zone|cutting edge|unborde|toho|flying dog|for life|bandai namco|kadokawa|movic|tunecore japan|big up!|frekul|dirigent|space shower|ldh|crown|being|zealot|eggs|ultra-vybe|p-vine|nbcuniversal entertainment japan|lastrum|daiki sound|tower records/i;
-let RGC={};try{RGC=JSON.parse(localStorage.getItem('cdRg')||'{}')||{}}catch(e){}
-const saveRGC=()=>{try{localStorage.setItem('cdRg',JSON.stringify(RGC))}catch(e){}};
+const JP_LABEL=/japan|ジャパン|株式会社|avex|victor|pony ?canyon|toy'?s ?factory|king records|lantis|aniplex|nippon columbia|tokuma|\bvap\b|teichiku|a-sketch|sacra music|ki\/oon|sme records|universal music llc|sony music labels|sony music associated|sony music records|rhythm zone|cutting edge|unborde|\btoho\b|flying dog|for life|bandai namco|kadokawa|movic|tunecore japan|big up!|frekul|dirigent|space shower|\bldh\b|nippon crown|being inc|zealot|ultra-vybe|p-vine|nbcuniversal entertainment japan|lastrum|daiki sound|tower records|epic records japan|warner music japan|emi records japan|virgin music japan|polydor japan|ariola japan/i;
+const WEST_LABEL=/def jam|interscope|columbia|\brca\b|atlantic|capitol|republic|island records|warner records|parlophone|\bxl\b|4ad|sub pop|domino|matador|big machine|roc nation|top dawg|aftermath|cash money|young money|elektra|fueled by ramen|rough trade|\bwarp\b|ninja tune|geffen|motown|virgin|polydor|\bemi\b|\bepic\b|sony music entertainment|umg recordings|universal music group|300 entertainment|asylum|nonesuch|merge records|jagjaguwar|secretly canadian|dead oceans|ato records|glassnote|mom \+ pop|hybe|big hit|sm entertainment|jyp|yg entertainment|kakao|stone music|awal|ditto music|distrokid|cd baby|believe|empire|ultra records|spinnin|monstercat|ostereo|insanity|polydor ltd|decca|deutsche grammophon|sony classical|nettwerk|mute|beggars|partisan|loma vista|saddle creek|anti-|epitaph|fearless|rise records|sumerian|nuclear blast|roadrunner|century media/i;
+function labelScore(l){if(!l)return 0;if(JP_LABEL.test(l))return 2;if(WEST_LABEL.test(l))return -2;return 0}
+let RGC={};try{RGC=JSON.parse(localStorage.getItem('cdRg2')||'{}')||{};localStorage.removeItem('cdRg')}catch(e){}
+const saveRGC=()=>{try{localStorage.setItem('cdRg2',JSON.stringify(RGC))}catch(e){}};
 const rgPend=new Map();
-// 名前→上位曲の曲名→レーベル→関連アーティストの順に手がかりを集めて点数化
+// 名前・人気曲の曲名・レコード会社を点数化して、2点以上なら邦楽
 function artistRg(aid,name,label){
-  const q=quickRg(name);if(q)return Promise.resolve(q);
+  if(KR.test(name||''))return Promise.resolve('洋');
   const key=String(aid);if(RGC[key])return Promise.resolve(RGC[key]);
   if(rgPend.has(key))return rgPend.get(key);
   const p=(async()=>{
-    const ts=arr((await dz(`/artist/${aid}/top`,{limit:10})).data);
-    const r1=ts.length?ts.filter(t=>jpStr(t.title||'')).length/ts.length:0;
-    const lab=label&&JP_LABEL.test(label)?1.5:0;
-    let sc=3*r1+lab,res;
-    if(sc>=2)res='邦';
-    else if(sc===0)res='洋';
-    else{const rs=arr((await dz(`/artist/${aid}/related`,{limit:12})).data);
-      const r2=rs.length?rs.filter(a=>jpStr(a.name||'')).length/rs.length:0;
-      sc+=2*r2;res=sc>=2?'邦':'洋'}
-    RGC[key]=res;saveRGC();return res})();
+    let sc=3*nameScore(name);
+    if(sc<3){
+      const ts=arr((await dz(`/artist/${aid}/top`,{limit:10})).data);
+      if(ts.length)sc+=3*ts.reduce((a,t)=>a+nameScore(t.title||''),0)/ts.length;
+      let lab=label||'';
+      if(!lab){const al=ts.find(t=>t.album&&t.album.id);if(al){try{lab=(await dz('/album/'+al.album.id)).label||''}catch(e){}}}
+      sc+=labelScore(lab);
+    }
+    const res=sc>=2?'邦':'洋';RGC[key]=res;saveRGC();return res})();
   rgPend.set(key,p);p.catch(()=>{}).then(()=>rgPend.delete(key));return p;
 }
 async function enrichMusic(x){
@@ -432,11 +435,13 @@ async function srcMusic(ctx,favs,cfs,xm){
   const out=[],jobs=[];const push=(x,w,why)=>{if(x)out.push({x,w,why})};
   // 邦楽/洋楽を選んでいるときは、その地域のお気に入りを種にする（なければ全部）
   const inRg=v=>!rgF||v===rgF;
-  const fv=favs.filter(f=>inRg(f.x.rg||quickRg(f.x.c))),cv=cfs.filter(c=>inRg(RGC[c.cid]||quickRg(c.c)));
+  if(rgF){await Promise.allSettled([...favs.filter(f=>f.x.aid).map(async f=>{f.x.rg=await artistRg(f.x.aid,f.x.c,f.x.lab)}),
+    ...cfs.map(c=>artistRg(c.cid,c.c))]);save()}
+  const fv=favs.filter(f=>inRg(f.x.rg)),cv=cfs.filter(c=>inRg(RGC[c.cid]));
   const sf=rgF&&fv.length?fv:(rgF?[]:favs),sc=rgF&&cv.length?cv:(rgF?[]:cfs);
   const off=[0,4,10][S.d]+((seed-1)*3)%8;
   const relTops=(aid,why,w)=>dz(`/artist/${aid}/related`,{limit:40}).then(async r=>{let rel=arr(r.data);
-    if(rgF==='邦')rel=rel.filter(a=>RGC[String(a.id)]!=='洋'&&quickRg(a.name)!=='洋');
+    if(rgF){await Promise.allSettled(rel.slice(0,12).map(a=>artistRg(a.id,a.name)));rel=rel.filter(a=>!RGC[String(a.id)]||RGC[String(a.id)]===rgF)}
     const st=Math.min(off,Math.max(0,rel.length-3));
     await Promise.allSettled(rel.slice(st,st+3).map(a=>dz(`/artist/${a.id}/top`,{limit:5}).then(rr=>arr(rr.data).forEach((t,i)=>push(mkDZ(t),w*(1-i/10),why)))))});
   pick(sf,4).forEach(f=>{if(!f.x.aid)return;
