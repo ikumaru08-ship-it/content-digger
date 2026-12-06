@@ -72,7 +72,8 @@ h2{font-size:20px;margin:18px 0 8px}
 .li .fm b{font-size:15px;line-height:1.3}.li .when{font-size:12px;color:var(--mute)}
 .lacts{grid-column:1/-1;display:flex;gap:6px}
 .lacts .act{min-height:38px;font-size:13px}
-@media(max-width:380px){.acts .act{font-size:12px;gap:4px}.acts .act svg{width:15px;height:15px}}
+.acts .act{white-space:nowrap;font-size:12px;gap:4px;padding:0 4px}.acts .act svg{width:15px;height:15px;flex:none}
+@media(max-width:350px){.acts{gap:5px}.acts .act{font-size:11px;gap:3px}.acts .act svg{width:13px;height:13px}}
 .act.faved{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 .gtag{font-size:12px;font-weight:700;padding:0 7px;border-radius:999px;border:1.5px solid var(--line)}
 .depth{font-size:12px;font-weight:700;padding:0 7px;border-radius:999px}
@@ -129,6 +130,8 @@ h2{font-size:20px;margin:18px 0 8px}
 .kl .ok{color:#2e9c6a;font-weight:500;margin-left:6px}.kl .ng{color:var(--mute);font-weight:500;margin-left:6px}
 .klink{display:inline-block;font-size:13px;color:var(--acc);margin-top:4px}
 .note a{color:inherit}
+.morebtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:4px 0 24px;font-weight:700;font-size:15px}
+.endnote{text-align:center;margin:8px 0 24px}
 .empty{text-align:center;padding:28px 12px;color:var(--mute);background:var(--panel);border:1px dashed var(--line);border-radius:16px}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 20px}
 .pick{min-height:40px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);font-size:14px;display:flex;align-items:center;gap:6px}
@@ -482,7 +485,7 @@ const SRC={music:srcMusic,anime:srcAnime,movie:srcTM('movie'),drama:srcTM('drama
 
 /* ===== 並べ替え ===== */
 function rank(k,cands,ctx){
-  const fs=new Set(S.fav.map(f=>f.x.id)),ns=new Set(S.nope),M=new Map();
+  const fs=new Set([...S.fav.map(f=>f.x.id),...S.later.map(l=>l.x.id)]),ns=new Set(S.nope),M=new Map();
   for(const c of cands){const x=c.x;if(!x||fs.has(x.id)||ns.has(x.id))continue;let e=M.get(x.id);
     if(!e){e={x,src:0,whys:[]};M.set(x.id,e)}else mergeX(e.x,x);e.src+=c.w;e.whys.push(c.why)}
   let L=[...M.values()];
@@ -505,13 +508,15 @@ function applyFilters(k,L){
   return L;
 }
 
-async function runDig(){
+let digging=false;
+async function runDig(append=false){
   const tok=++digTok;dirty=false;
   const ctx=profile();
   if(!ctx.favs.length&&!S.cfav.length){lastDig=null;drawDigResults();return}
-  $('digOut').innerHTML=`<div class="loading"><span class="spin"></span>作品データベースをディグっています…</div>`;$('digNote').innerHTML='';
+  if(append&&lastDig){seed++;digging=true;drawDigResults()}
+  else{append=false;$('digOut').innerHTML=`<div class="loading"><span class="spin"></span>作品データベースをディグっています…</div>`;$('digNote').innerHTML=''}
+  const prevIds=new Set(append?lastDig.list.map(e=>e.x.id):[]);
   const ks=cat==='all'?KS:[cat];
-  const tms=topMoods(ctx.P,3);
   const errs={};
   const per=await Promise.all(ks.map(async k=>{
     const favs=ctx.favs.filter(f=>f.x.k===k),cfs=S.cfav.filter(c=>c.k===k);
@@ -519,22 +524,30 @@ async function runDig(){
     const xm=ok.length?ok[(seed-1)%ok.length]:'';
     if(!favs.length&&!cfs.length&&!xm&&!mood&&!(k==='music'&&geF))return[];
     try{
-      let L=rank(k,await SRC[k](ctx,favs,cfs,xm),ctx);
-      const pre=(k==='music'&&(mood||rgF||geF))?28:16;
+      let L=rank(k,await SRC[k](ctx,favs,cfs,xm),ctx).filter(e=>!prevIds.has(e.x.id));
+      const pre=(k==='music'&&(mood||rgF||geF))?36:24;
       await Promise.allSettled(L.slice(0,pre).map(e=>enrich(e.x)));
       L=applyFilters(k,L);
       const mx=Math.max(1e-9,...L.map(e=>e.s));L.forEach(e=>e.ns=e.s/mx);
-      return L.slice(0,cat==='all'?10:30);
+      return L.slice(0,cat==='all'?24:60);
     }catch(e){errs[k]=e;return[]}
   }));
-  if(tok!==digTok)return;
-  let all=per.flat().sort((a,b)=>(cat==='all'?b.ns-a.ns:b.s-a.s));
-  const out=[],nc={},nk={};
-  for(const e of all){const ck=e.x.k+'|'+(e.x.c||e.x.id);
-    if((nc[ck]||0)>=2||(cat==='all'&&(nk[e.x.k]||0)>=3))continue;
-    nc[ck]=(nc[ck]||0)+1;nk[e.x.k]=(nk[e.x.k]||0)+1;out.push(e);if(out.length>=12)break}
+  if(tok!==digTok){digging=false;return}
+  // 12件ずつのまとまりの中で、同じ作り手・同じジャンルが偏らないように並べる
+  let rest=per.flat().sort((a,b)=>(cat==='all'?b.ns-a.ns:b.s-a.s));
+  const out=[],tot={};
+  while(rest.length){
+    const blk=[],nc={},nk={},left=[];
+    for(const e of rest){const ck=e.x.k+'|'+(e.x.c||e.x.id);
+      if(blk.length>=12||(tot[ck]||0)>=3||(nc[ck]||0)>=2||(cat==='all'&&(nk[e.x.k]||0)>=3)){left.push(e);continue}
+      nc[ck]=(nc[ck]||0)+1;nk[e.x.k]=(nk[e.x.k]||0)+1;tot[ck]=(tot[ck]||0)+1;blk.push(e)}
+    if(!blk.length){out.push(...left.filter(e=>(tot[e.x.k+'|'+(e.x.c||e.x.id)]||0)<3));break}
+    out.push(...blk);rest=left;
+  }
   const mb=Math.max(1e-9,...out.map(e=>e.base));out.forEach(e=>e.m=Math.min(99,Math.round(55+45*e.base/mb)));
-  lastDig={list:out,errs,P:ctx.P};
+  digging=false;
+  if(append){lastDig.list=lastDig.list.concat(out);lastDig.shown+=12;Object.assign(lastDig.errs,errs);if(!out.length)lastDig.end=true}
+  else lastDig={list:out,errs,P:ctx.P,shown:12,end:false};
   drawDigResults();
 }
 
@@ -605,10 +618,15 @@ function drawDigResults(){
   }
   $('digBtn').parentElement.style.display='';
   if(!lastDig){if(dirty)runDig();return}
-  const fs=new Set(S.fav.map(f=>f.x.id)),ns=new Set(S.nope);
+  const fs=new Set([...S.fav.map(f=>f.x.id),...S.later.map(l=>l.x.id)]),ns=new Set(S.nope);
   const list=lastDig.list.filter(e=>!fs.has(e.x.id)&&!ns.has(e.x.id));
+  const vis=list.slice(0,lastDig.shown),left=list.length-vis.length;
   $('digNote').innerHTML=Object.entries(lastDig.errs).map(([k,e])=>errLine(k,e)).join('');
-  out.innerHTML=list.length?`<div class="list">${list.map(e=>card(e.x,e,'dig')).join('')}</div>`
+  const more=digging?`<button class="ghost morebtn" disabled><span class="spin"></span>ディグっています…</button>`
+    :left>0?`<button class="ghost morebtn" data-act="more">さらに表示（あと${left}件）</button>`
+    :lastDig.end?`<p class="sub endnote">この条件で見つかる作品は出しきりました。ジャンルや気分タグ、ディグ深度を変えるとまた掘れます。</p>`
+    :`<button class="ghost morebtn" data-act="digmore">さらにディグる</button>`;
+  out.innerHTML=list.length||digging?`<div class="list">${vis.map(e=>card(e.x,e,'dig')).join('')}</div>${more}`
     :`<div class="empty">この条件ではおすすめが見つかりませんでした。<br>ジャンル・気分タグ・ディグ深度を変えてみてください。</div>`;
 }
 async function loadOnboard(){
@@ -772,9 +790,11 @@ document.addEventListener('click',e=>{
       if(i<0){S.cfav.push({k:d.k,c:d.c,cid:d.cid,at:Date.now()});toast(`${CL[d.k]}「${d.c}」をお気に入りにしました`)}else{S.cfav.splice(i,1);toast(`「${d.c}」を外しました`)}
       save();dirty=true;render();return}
     case'later':{const i=S.later.findIndex(l=>l.x.id===d.id);
-      if(i<0){const x=ITEMS.get(d.id);if(!x)return;const lx=JSON.parse(JSON.stringify(x));S.later.push({x:lx,at:Date.now()});enrich(lx).then(()=>{save();drawLater()});toast('気になるリストに保存しました')}
+      if(i<0){const x=ITEMS.get(d.id);if(!x)return;const lx=JSON.parse(JSON.stringify(x));S.later.push({x:lx,at:Date.now()});enrich(lx).then(()=>{save();drawLater()});toast('気になるリストに保存しました（ディグる欄からは非表示）')}
       else{S.later.splice(i,1);toast('気になるリストから外しました')}
       save();drawLater();drawDigResults();if(lastSearch)drawFind();return}
+    case'more':if(lastDig){lastDig.shown+=12;drawDigResults()}return;
+    case'digmore':if(!digging)runDig(true);return;
     case'nope':S.nope.push(d.id);save();toast('今後は表示しません');drawDigResults();return;
     case'close':closeSheet();return;
     case'export':openExport(d.what);return;
